@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.1](https://github.com/clarity-tech/invoiceInk/compare/v1.26.0...v1.26.1) (2026-11-29)
+
+
+### Refactoring
+
+* **invoices:** create invoices through InvoiceCreator ([b416e3c](https://github.com/clarity-tech/invoiceInk/commit/b416e3c96a89860b1e71200c75c3e9fc66bd52b1))
+
 ## [1.26.0](https://github.com/clarity-tech/invoiceInk/compare/v1.25.2...v1.26.0) (2026-11-23)
 
 
