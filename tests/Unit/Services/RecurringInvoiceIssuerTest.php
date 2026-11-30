@@ -237,6 +237,26 @@ describe('issuing', function () {
         ($this->assertNothingIssued)();
     });
 
+    it('fetches a missing exchange rate before taking the profile lock', function () {
+        $levelsDuringFetch = [];
+        Http::fake(['api.frankfurter.dev/v2/rates*' => function () use (&$levelsDuringFetch) {
+            $levelsDuringFetch[] = DB::transactionLevel();
+
+            return Http::response([
+                ['date' => '2027-01-01', 'base' => 'USD', 'quote' => 'INR', 'rate' => 96.0],
+                ['date' => '2027-01-01', 'base' => 'USD', 'quote' => 'AED', 'rate' => 3.6725],
+            ]);
+        }]);
+        $this->customer->update(['currency' => 'AED', 'gst_treatment' => 'overseas', 'place_of_supply' => null]);
+        $profile = ($this->profile)(['place_of_supply' => null]);
+        $levelOutside = DB::transactionLevel();
+
+        $result = $this->issuer->issueNow($this->organization->id, $profile->id, 0, $this->user->id);
+
+        expect($levelsDuringFetch)->toBe([$levelOutside])
+            ->and($result->invoice->exchange_rate)->toBe('26.140231');
+    });
+
     it('mints no number and writes nothing when the exchange rate is not yet available', function () {
         Http::fake(['api.frankfurter.dev/*' => Http::response([], 500)]);
         $this->customer->update(['currency' => 'AED', 'gst_treatment' => 'overseas', 'place_of_supply' => null]);
