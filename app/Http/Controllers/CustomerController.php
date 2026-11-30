@@ -11,6 +11,8 @@ use App\Http\Requests\UpdateCustomerRequest;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Location;
+use App\Models\RecurringInvoice;
+use App\Models\Scopes\OrganizationScope;
 use App\Services\CustomerReminders;
 use App\Services\CustomerStatements;
 use App\Support\PhoneNumber;
@@ -213,6 +215,17 @@ class CustomerController extends Controller
             return back()->with('error', "Cannot permanently delete customer with {$invoiceCount} existing ".Str::plural('invoice', $invoiceCount).'. Delete the invoices first.');
         }
 
+        // Archived profiles count too: they still reference the customer.
+        $recurringCount = RecurringInvoice::withoutGlobalScope(OrganizationScope::class)
+            ->withTrashed()
+            ->where('organization_id', $customer->organization_id)
+            ->where('customer_id', $customer->id)
+            ->count();
+
+        if ($recurringCount > 0) {
+            return back()->with('error', trans_choice('forms.validation.cannot_delete_customer_with_recurring_invoices', $recurringCount, ['count' => $recurringCount]));
+        }
+
         $customer->primary_location_id = null;
         $customer->save();
 
@@ -339,6 +352,19 @@ class CustomerController extends Controller
 
         if ($isReferencedByInvoice) {
             return back()->with('error', __('forms.validation.cannot_delete_location_with_invoices'));
+        }
+
+        $isReferencedByRecurringInvoice = RecurringInvoice::withoutGlobalScope(OrganizationScope::class)
+            ->withTrashed()
+            ->where('organization_id', $customer->organization_id)
+            ->where(function ($q) use ($location) {
+                $q->where('customer_location_id', $location->id)
+                    ->orWhere('customer_shipping_location_id', $location->id);
+            })
+            ->exists();
+
+        if ($isReferencedByRecurringInvoice) {
+            return back()->with('error', __('forms.validation.cannot_delete_location_with_recurring_invoices'));
         }
 
         $location->forceDelete();
