@@ -169,6 +169,53 @@ class RecurringInvoice extends Model
         $this->save();
     }
 
+    /**
+     * The recorded cycle at $index, locked with the profile, or null when the
+     * cycle has not been decided yet.
+     */
+    public function occurrenceAt(int $index): ?RecurringInvoiceOccurrence
+    {
+        return RecurringInvoiceOccurrence::withoutGlobalScope(OrganizationScope::class)
+            ->forOrganization($this->organization_id)
+            ->where('recurring_invoice_id', $this->id)
+            ->where('occurrence_index', $index)
+            ->lockForUpdate()
+            ->first();
+    }
+
+    /**
+     * The most recently scheduled recorded cycle, whatever its status.
+     */
+    public function latestOccurrence(): ?RecurringInvoiceOccurrence
+    {
+        return RecurringInvoiceOccurrence::withoutGlobalScope(OrganizationScope::class)
+            ->forOrganization($this->organization_id)
+            ->where('recurring_invoice_id', $this->id)
+            ->orderByDesc('occurrence_index')
+            ->lockForUpdate()
+            ->first();
+    }
+
+    /**
+     * An unsaved row for cycle $index, with the date and period the current
+     * schedule gives it.
+     */
+    public function newOccurrenceFor(int $index): RecurringInvoiceOccurrence
+    {
+        $rule = $this->rule();
+        $period = $rule->periodFor($index, $this->billing_timing);
+
+        return new RecurringInvoiceOccurrence([
+            'organization_id' => $this->organization_id,
+            'recurring_invoice_id' => $this->id,
+            'occurrence_index' => $index,
+            'scheduled_on' => $rule->dateFor($index),
+            'period_start' => $period->start,
+            'period_end' => $period->end,
+            'attempts' => 0,
+        ]);
+    }
+
     public function isActive(): bool
     {
         return $this->status === RecurringInvoiceStatus::Active;

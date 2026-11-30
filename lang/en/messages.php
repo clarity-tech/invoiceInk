@@ -296,6 +296,7 @@ return [
             'already_ended' => 'This recurring invoice has ended.',
             'schedule_finished' => 'The schedule has no more dates.',
             'nothing_to_undo' => 'There is no skip to undo.',
+            'not_next_cycle' => 'That cycle is no longer the next one.',
             'cycle_pending' => 'Issue or skip the cycle that is waiting before changing the schedule.',
             'before_today' => 'The next date cannot be in the past.',
             'not_after_last_cycle' => 'The next date must come after the last recorded cycle.',
