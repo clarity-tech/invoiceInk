@@ -116,24 +116,30 @@ class RecurringInvoiceIssuer
      */
     public function issueOccurrence(int $organizationId, int $occurrenceId, int $userId): RecurringIssueResult
     {
-        return DB::transaction(function () use ($organizationId, $occurrenceId, $userId) {
-            $profileId = RecurringInvoiceOccurrence::withoutGlobalScope(OrganizationScope::class)
-                ->forOrganization($organizationId)
-                ->whereKey($occurrenceId)
-                ->value('recurring_invoice_id');
+        $profileId = RecurringInvoiceOccurrence::withoutGlobalScope(OrganizationScope::class)
+            ->forOrganization($organizationId)
+            ->whereKey($occurrenceId)
+            ->value('recurring_invoice_id');
 
-            $profile = $profileId ? RecurringInvoice::lockedForOrganization($organizationId, $profileId) : null;
+        if ($profileId === null) {
+            return RecurringIssueResult::unavailable();
+        }
 
-            if ($profile === null) {
-                return RecurringIssueResult::unavailable();
-            }
+        $this->warmExchangeRate($organizationId, $profileId);
+
+        return DB::transaction(function () use ($organizationId, $occurrenceId, $profileId, $userId) {
+            $profile = RecurringInvoice::lockedForOrganization($organizationId, $profileId);
 
             // Re-read under the lock: another request may have decided it meanwhile.
-            $occurrence = RecurringInvoiceOccurrence::withoutGlobalScope(OrganizationScope::class)
+            $occurrence = $profile ? RecurringInvoiceOccurrence::withoutGlobalScope(OrganizationScope::class)
                 ->forOrganization($organizationId)
                 ->whereKey($occurrenceId)
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->first() : null;
+
+            if ($profile === null || $occurrence === null) {
+                return RecurringIssueResult::unavailable();
+            }
 
             if (! $occurrence->status->isOpen()) {
                 return RecurringIssueResult::alreadyRecorded($occurrence);
@@ -190,6 +196,8 @@ class RecurringInvoiceIssuer
 
     private function issueNextCycle(int $organizationId, int $recurringInvoiceId, bool $deliver, ?int $resolvedBy, ?CarbonImmutable $dueBy, ?int $expectedIndex): RecurringIssueResult
     {
+        $this->warmExchangeRate($organizationId, $recurringInvoiceId);
+
         return DB::transaction(function () use ($organizationId, $recurringInvoiceId, $deliver, $resolvedBy, $dueBy, $expectedIndex) {
             $profile = RecurringInvoice::lockedForOrganization($organizationId, $recurringInvoiceId);
 
@@ -229,6 +237,31 @@ class RecurringInvoiceIssuer
 
             return $this->decide($profile, $occurrence ?? $profile->newOccurrenceFor($index), $deliver, $resolvedBy);
         });
+    }
+
+    /**
+     * Look up today's exchange rate before taking the profile lock. A missing
+     * rate is fetched over HTTP, which should neither hold the lock nor sit
+     * between this transaction's first read and its mint: a number committed
+     * by someone else meanwhile is invisible to that read, and the insert then
+     * fails on the unique index. The creator reads the stored rate again under
+     * the lock; if there is still none it throws there, before any number.
+     */
+    private function warmExchangeRate(int $organizationId, int $recurringInvoiceId): void
+    {
+        // The profile's currency: if the customer's has moved, the guard
+        // refuses the cycle and no rate is needed.
+        $from = RecurringInvoice::withoutGlobalScope(OrganizationScope::class)
+            ->forOrganization($organizationId)
+            ->whereKey($recurringInvoiceId)
+            ->value('currency')?->value;
+        $to = Organization::whereKey($organizationId)->value('currency')?->value;
+
+        try {
+            $this->creator->resolveExchangeRate($from, $to, self::today());
+        } catch (ExchangeRateUnavailable) {
+            // Thrown again, and reported by the caller, from inside the transaction.
+        }
     }
 
     /**
