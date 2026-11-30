@@ -295,6 +295,16 @@ class Invoice extends Model implements HasMedia
         return $this->belongsTo(InvoiceNumberingSeries::class, 'invoice_numbering_series_id');
     }
 
+    /**
+     * The recurring profile this invoice was issued from, if any. Kept when
+     * the profile is archived so the invoice still reads "From recurring".
+     * Set by the issuer only, so it is deliberately not fillable.
+     */
+    public function recurringInvoice(): BelongsTo
+    {
+        return $this->belongsTo(RecurringInvoice::class)->withTrashed();
+    }
+
     protected static function booted(): void
     {
         static::addGlobalScope(new OrganizationScope);
