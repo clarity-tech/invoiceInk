@@ -9,6 +9,7 @@ $saved = fn (array $overrides = []): RecurringTaxContext => RecurringTaxContext:
     'currency' => 'INR',
     'billing_country' => 'IN',
     'billing_state' => 'Maharashtra',
+    'billing_gstin_state' => '27',
     'place_of_supply' => '27',
     'series_id' => 4,
     'catalog_rates' => [1800],
@@ -27,6 +28,7 @@ it('reports each field that decides tax, currency or numbering, before and after
     'currency' => ['currency', 'USD'],
     'billing country' => ['billing_country', 'AE'],
     'billing state' => ['billing_state', 'Karnataka'],
+    'customer GSTIN state' => ['billing_gstin_state', '29'],
     'place of supply' => ['place_of_supply', '29'],
     'numbering series' => ['series_id', 9],
 ]);

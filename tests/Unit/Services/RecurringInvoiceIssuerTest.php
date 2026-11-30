@@ -318,6 +318,11 @@ describe('guards', function () {
         'customer became overseas' => [fn () => $this->customer->update(['gst_treatment' => 'overseas']), OccurrenceReason::TaxContextChanged],
         'customer currency changed' => [fn () => $this->customer->update(['currency' => 'USD']), OccurrenceReason::TaxContextChanged],
         'billing address moved state' => [fn () => $this->customer->primaryLocation->update(['state' => 'Karnataka']), OccurrenceReason::TaxContextChanged],
+        'customer GSTIN changed on a profile with no place of supply' => [function (RecurringInvoice $profile) {
+            // With no place of supply, the GST split falls back to the customer's GSTIN.
+            $profile->update(['place_of_supply' => null]);
+            $this->customer->primaryLocation->update(['tax_id' => '29AAACB1234C1Z5']);
+        }, OccurrenceReason::TaxContextChanged],
         'a location series now numbers instead' => [fn () => createNumberingSeries([
             'prefix' => 'MUM',
             'location_id' => $this->organization->primary_location_id,
@@ -364,16 +369,25 @@ describe('guards', function () {
             ->reason_detail->toBe(['dropped' => ['old-cfo@acme.test']]);
     });
 
-    it('lets a person issue what auto-send held back for a changed recipient or rate', function () {
+    it('lets a person issue what auto-send held back, since a manual issue sends nothing', function (Closure $hold, OccurrenceReason $reason) {
         $profile = ($this->profile)(['delivery_mode' => RecurringDeliveryMode::AutoSend]);
-        $this->customer->update(['emails' => new ContactCollection([['name' => 'New', 'email' => 'finance@acme.test']])]);
+        $hold->call($this, $profile);
         $held = $this->issuer->issueDue($this->organization->id, $profile->id);
+        expect($held->occurrence->reason)->toBe($reason);
 
         $result = $this->issuer->issueOccurrence($this->organization->id, $held->occurrence->id, $this->user->id);
 
         expect($result->outcome)->toBe(RecurringIssueOutcome::Issued)
             ->and($result->occurrence->fresh()->status)->toBe(OccurrenceStatus::Issued);
-    });
+    })->with([
+        'recipient dropped' => [fn () => $this->customer->update([
+            'emails' => new ContactCollection([['name' => 'New', 'email' => 'finance@acme.test']]),
+        ]), OccurrenceReason::RecipientsChanged],
+        'catalog rate withdrawn' => [function (RecurringInvoice $profile) {
+            $profile->items()->update(['tax_rate' => 1200]);
+            $profile->update(['context_snapshot' => [...$profile->context_snapshot->toArray(), 'catalog_rates' => [1200]]]);
+        }, OccurrenceReason::RateChanged],
+    ]);
 });
 
 describe('issuing twice', function () {
