@@ -36,6 +36,7 @@ readonly class RecurringTaxContext implements Arrayable, JsonSerializable
         'currency',
         'billing_country',
         'billing_state',
+        'billing_gstin_state',
         'place_of_supply',
         'series_id',
     ];
@@ -49,6 +50,7 @@ readonly class RecurringTaxContext implements Arrayable, JsonSerializable
         public ?string $currency,
         public ?string $billingCountry,
         public ?string $billingState,
+        public ?string $billingGstinState,
         public ?string $placeOfSupply,
         public ?int $seriesId,
         public array $catalogRates = [],
@@ -73,6 +75,7 @@ readonly class RecurringTaxContext implements Arrayable, JsonSerializable
             currency: $customer->currency?->value,
             billingCountry: $billingLocation->country,
             billingState: $billingLocation->state,
+            billingGstinState: self::gstinState($billingLocation),
             placeOfSupply: $customer->place_of_supply,
             seriesId: $seriesId,
             catalogRates: self::ratesInCatalog($itemRates, $country),
@@ -94,6 +97,7 @@ readonly class RecurringTaxContext implements Arrayable, JsonSerializable
             currency: $data['currency'] ?? null,
             billingCountry: $data['billing_country'] ?? null,
             billingState: $data['billing_state'] ?? null,
+            billingGstinState: $data['billing_gstin_state'] ?? null,
             placeOfSupply: $data['place_of_supply'] ?? null,
             seriesId: isset($data['series_id']) ? (int) $data['series_id'] : null,
             catalogRates: array_map('intval', $data['catalog_rates'] ?? []),
@@ -135,7 +139,7 @@ readonly class RecurringTaxContext implements Arrayable, JsonSerializable
     }
 
     /**
-     * @return array{supplier_gstin_state: string|null, customer_gst_treatment: string|null, currency: string|null, billing_country: string|null, billing_state: string|null, place_of_supply: string|null, series_id: int|null, catalog_rates: list<int>}
+     * @return array{supplier_gstin_state: string|null, customer_gst_treatment: string|null, currency: string|null, billing_country: string|null, billing_state: string|null, billing_gstin_state: string|null, place_of_supply: string|null, series_id: int|null, catalog_rates: list<int>}
      */
     public function toArray(): array
     {
@@ -145,6 +149,7 @@ readonly class RecurringTaxContext implements Arrayable, JsonSerializable
             'currency' => $this->currency,
             'billing_country' => $this->billingCountry,
             'billing_state' => $this->billingState,
+            'billing_gstin_state' => $this->billingGstinState,
             'place_of_supply' => $this->placeOfSupply,
             'series_id' => $this->seriesId,
             'catalog_rates' => $this->catalogRates,
@@ -160,9 +165,10 @@ readonly class RecurringTaxContext implements Arrayable, JsonSerializable
     }
 
     /**
-     * The GST state code in the supplier's GSTIN, which with the place of
-     * supply decides CGST/SGST against IGST. Null when the location has no
-     * Indian GSTIN, so no split applies.
+     * The GST state code in a location's GSTIN. The supplier's decides, with
+     * the place of supply, CGST/SGST against IGST (null: no split at all).
+     * The customer's stands in for the place of supply when an invoice has
+     * none, so a changed customer GSTIN can flip the split too.
      */
     private static function gstinState(Location $location): ?string
     {
