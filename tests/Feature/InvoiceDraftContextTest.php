@@ -418,3 +418,88 @@ it('asks for nothing new when no customer is chosen', function () {
         && ! str_contains((string) $prompt->agent->instructions(), 'reference_line')
         && ! array_key_exists('reference_line', $prompt->agent->schema(new JsonSchemaTypeFactory)['items']->toArray()['items']['properties']));
 });
+
+it("lists only this organization's live customers for the picker", function () {
+    $organization = contextOrganization();
+    $northwind = northwind($organization);
+    $globex = createCustomerWithLocation(['name' => 'Globex Corporation', 'currency' => 'USD'], [], $organization);
+    createCustomerWithLocation(['name' => 'Archived Ltd'], [], $organization)->delete();
+    northwind(contextOrganization(), ['name' => 'Their Customer']);
+
+    test()->actingAs($organization->owner)->getJson('/invoices/draft/customers')
+        ->assertOk()
+        ->assertExactJson(['customers' => [
+            ['id' => $globex->id, 'name' => 'Globex Corporation', 'currency' => 'USD'],
+            ['id' => $northwind->id, 'name' => 'Northwind Traders Pvt Ltd', 'currency' => 'INR'],
+        ]]);
+});
+
+it("lists a customer's latest documents in the currency of their next draft", function () {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    $older = pastDocument($organization, $customer, 'EST-26003', '2026-08-15', null, ['type' => 'estimate', 'subject' => 'Design review', 'total' => 1180000]);
+    $newer = pastDocument($organization, $customer, 'INV-26012', '2026-09-30', null, ['total' => 9440000]);
+    pastDocument($organization, $customer, 'INV-ARCHIVED', '2026-09-20')->delete();
+    pastDocument($organization, $customer, 'INV-DOLLARS', '2026-09-25', null, ['currency' => 'USD']);
+    pastDocument($organization, createCustomerWithLocation([], [], $organization), 'INV-OTHER', '2026-09-28');
+
+    test()->actingAs($organization->owner)->getJson("/invoices/draft/customers/{$customer->id}/documents")
+        ->assertOk()
+        ->assertExactJson(['documents' => [
+            ['id' => $newer->id, 'type' => 'invoice', 'invoice_number' => 'INV-26012', 'subject' => null, 'issued_at' => '2026-09-30', 'total' => 9440000, 'currency' => 'INR'],
+            ['id' => $older->id, 'type' => 'estimate', 'invoice_number' => 'EST-26003', 'subject' => 'Design review', 'issued_at' => '2026-08-15', 'total' => 1180000, 'currency' => 'INR'],
+        ]]);
+});
+
+it("will not list documents for another organization's customer, or an archived one", function (Closure $customer) {
+    $organization = contextOrganization();
+    $id = $customer($organization)->id;
+
+    test()->actingAs($organization->owner)->getJson("/invoices/draft/customers/{$id}/documents")->assertNotFound();
+})->with([
+    "another organization's" => [function () {
+        $other = contextOrganization();
+        $theirs = northwind($other);
+        pastDocument($other, $theirs, 'INV-THEIRS', '2026-09-30');
+
+        return $theirs;
+    }],
+    'archived' => [function (Organization $organization) {
+        $customer = northwind($organization);
+        $customer->delete();
+
+        return $customer;
+    }],
+]);
+
+it('offers the picker lists only where drafting is offered', function (Closure $member, array $attributes, ?string $key) {
+    config(['ai.providers.anthropic.key' => $key]);
+    $organization = contextOrganization($attributes);
+    $customer = northwind($organization);
+
+    test()->actingAs($member($organization))->getJson('/invoices/draft/customers')->assertForbidden();
+    test()->getJson("/invoices/draft/customers/{$customer->id}/documents")->assertForbidden();
+})->with([
+    'not opted in' => [fn (Organization $organization) => $organization->owner, ['ai_drafting_enabled' => false], 'test-key'],
+    'no key' => [fn (Organization $organization) => $organization->owner, [], null],
+    'a member who cannot create invoices' => [function (Organization $organization) {
+        $viewer = User::factory()->create();
+        $organization->users()->attach($viewer, ['role' => 'viewer']);
+        $viewer->switchTeam($organization);
+
+        return $viewer;
+    }, [], 'test-key'],
+]);
+
+it('limits how often the picker lists are fetched, apart from drafts', function () {
+    config(['services.invoice_drafts.lookups_per_minute' => 1, 'services.invoice_drafts.per_hour' => 1]);
+    $organization = contextOrganization();
+
+    test()->actingAs($organization->owner)->getJson('/invoices/draft/customers')->assertOk();
+    test()->getJson('/invoices/draft/customers')
+        ->assertTooManyRequests()
+        ->assertJson(['message' => 'Too many lookups in the last minute. Try again shortly.']);
+
+    InvoiceDrafter::fake([contextDrafterOutput()]);
+    postDraftWithContext($organization->owner, [])->assertRedirectContains('/invoices/create?draft=');
+});
