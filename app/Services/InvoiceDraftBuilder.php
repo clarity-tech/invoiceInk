@@ -5,17 +5,23 @@ namespace App\Services;
 use App\Ai\Agents\InvoiceDrafter;
 use App\Currency;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\User;
+use App\ValueObjects\DraftReferenceLine;
 use App\ValueObjects\InvoiceDraft;
+use App\ValueObjects\InvoiceDraftContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\Image;
@@ -28,6 +34,15 @@ use Laravel\Ai\Files\Image;
  */
 class InvoiceDraftBuilder
 {
+    /** How many of a customer's past documents the AI is shown as reference. */
+    public const HISTORY_SIZE = 10;
+
+    /** Lines read from each of those documents, so the prompt stays bounded. */
+    public const LINES_PER_DOCUMENT = 30;
+
+    /** Characters of each line's description the AI is shown. */
+    public const DESCRIPTION_LENGTH = 300;
+
     public function __construct(private readonly InvoiceCalculator $calculator) {}
 
     /**
@@ -65,9 +80,101 @@ class InvoiceDraftBuilder
     }
 
     /**
+     * The customer a draft is for, chosen by the person rather than guessed,
+     * with their recent documents as reference and optionally one of them to
+     * start from. Every query is held to the organization explicitly, as this
+     * may run where OrganizationScope does not.
+     *
+     * The template is included even when it is older than the recent
+     * documents. It must be in the draft's currency, as its prices may be
+     * reused.
+     *
+     * @throws ValidationException when the template is in another currency
+     */
+    public function context(Organization $organization, int $customerId, ?int $templateInvoiceId = null): InvoiceDraftContext
+    {
+        $customer = Customer::query()
+            ->where('organization_id', $organization->id)
+            ->with('locations')
+            ->findOrFail($customerId);
+
+        $currency = $this->currencyFor($organization, $customer);
+
+        $template = $templateInvoiceId === null ? null : Invoice::query()
+            ->where('organization_id', $organization->id)
+            ->where('customer_id', $customer->id)
+            ->findOrFail($templateInvoiceId);
+
+        if ($template && $template->currency !== $currency) {
+            throw ValidationException::withMessages([
+                'template_invoice_id' => __('messages.invoice_draft.template_currency', [
+                    'number' => $template->invoice_number,
+                    'currency' => $template->currency->value,
+                    'customer' => $customer->name,
+                    'customer_currency' => $currency->value,
+                ]),
+            ]);
+        }
+
+        $history = $this->recentDocuments($organization, $customer)
+            ->reject(fn (Invoice $invoice): bool => $invoice->id === $template?->id)
+            ->values();
+
+        $documents = (new EloquentCollection(array_values(array_filter([$template, ...$history->all()]))))
+            ->load(['items' => fn (HasMany $query) => $query->orderBy('id')]);
+
+        $references = [];
+
+        foreach ($documents as $document) {
+            foreach ($document->items->take(self::LINES_PER_DOCUMENT) as $item) {
+                $id = 'R'.(count($references) + 1);
+
+                $references[$id] = new DraftReferenceLine(
+                    id: $id,
+                    invoiceId: $document->id,
+                    invoiceNumber: $document->invoice_number,
+                    description: Str::limit(trim((string) preg_replace('/\s+/', ' ', (string) $item->description)), self::DESCRIPTION_LENGTH),
+                    sacCode: filled($item->sac_code) ? $item->sac_code : null,
+                    quantity: (int) $item->quantity,
+                    unitPrice: (int) $item->unit_price,
+                    taxRate: $item->tax_rate,
+                );
+            }
+        }
+
+        return new InvoiceDraftContext($customer, $currency, $template, $history->all(), $references);
+    }
+
+    /**
+     * A customer's most recent documents, invoices and estimates alike, in the
+     * currency their next draft is in. Newest first.
+     *
+     * @return EloquentCollection<int, Invoice>
+     */
+    public function recentDocuments(Organization $organization, Customer $customer, int $limit = self::HISTORY_SIZE): EloquentCollection
+    {
+        return Invoice::query()
+            ->where('organization_id', $organization->id)
+            ->where('customer_id', $customer->id)
+            ->where('currency', $this->currencyFor($organization, $customer)->value)
+            ->orderByDesc('issued_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * The currency a draft for this customer is in.
+     */
+    public function currencyFor(Organization $organization, ?Customer $customer): Currency
+    {
+        return $customer?->currency ?? $organization->currency ?? Currency::default();
+    }
+
+    /**
      * @param  'invoice'|'estimate'  $type
      */
-    public function fromDocument(Organization $organization, string $type, ?string $text, ?UploadedFile $file): InvoiceDraft
+    public function fromDocument(Organization $organization, string $type, ?string $text, ?UploadedFile $file, ?InvoiceDraftContext $context = null): InvoiceDraft
     {
         $attachments = match (true) {
             $file === null => [],
@@ -91,19 +198,31 @@ class InvoiceDraftBuilder
             $organization,
             $response->toArray(),
             $file?->getClientOriginalName() ?? __('messages.invoice_draft.pasted_text'),
+            $context,
         );
     }
 
     /**
+     * With a context the customer is the one the person chose, and is only
+     * checked against the document; without one it is matched from it.
+     *
      * @param  array<string, mixed>  $extracted  as InvoiceDrafter::schema() describes it
      */
-    public function build(Organization $organization, array $extracted, string $source): InvoiceDraft
+    public function build(Organization $organization, array $extracted, string $source, ?InvoiceDraftContext $context = null): InvoiceDraft
     {
         $warnings = [];
         $defaults = [];
 
-        $customer = $this->matchCustomer($organization, (array) ($extracted['customer'] ?? []), $warnings);
-        $currency = $customer?->currency ?? $organization->currency ?? Currency::default();
+        $party = (array) ($extracted['customer'] ?? []);
+
+        if ($context) {
+            $customer = $context->customer;
+            $this->checkChosenCustomer($customer, $party, $warnings);
+        } else {
+            $customer = $this->matchCustomer($organization, $party, $warnings);
+        }
+
+        $currency = $this->currencyFor($organization, $customer);
 
         if ($customer) {
             $locationId = $customer->primary_location_id ?? $customer->locations->first()?->id;
@@ -206,6 +325,49 @@ class InvoiceDraftBuilder
             : __('messages.invoice_draft.unknown_customer', ['name' => $label]);
 
         return null;
+    }
+
+    /**
+     * A chosen customer is not second-guessed, but a document that names
+     * someone else says so: otherwise a purchase order from one client would
+     * quietly be billed to another. A different tax number always counts;
+     * otherwise the document has to name a party, and nothing it states may
+     * tie that party to the chosen customer.
+     *
+     * @param  array<string, mixed>  $party
+     * @param  list<string>  $warnings
+     */
+    private function checkChosenCustomer(Customer $customer, array $party, array &$warnings): void
+    {
+        $taxNumber = $this->normalizeTaxNumber($party['tax_number'] ?? null);
+        $email = Str::lower(trim((string) ($party['email'] ?? '')));
+        $name = $this->normalizeName($party['name'] ?? null);
+
+        $taxNumbers = $customer->locations
+            ->map(fn (Location $location): string => $this->normalizeTaxNumber($location->tax_id))
+            ->filter()
+            ->all();
+        $customerName = $this->normalizeName($customer->name);
+
+        $taxNumberMatches = $taxNumber !== '' && in_array($taxNumber, $taxNumbers, true);
+        $taxNumberDiffers = $taxNumber !== '' && $taxNumbers !== [] && ! $taxNumberMatches;
+        $emailMatches = $email !== '' && in_array($email, array_map(Str::lower(...), $customer->emails?->getEmails() ?? []), true);
+        $nameMatches = $name !== '' && $customerName !== ''
+            && (str_contains(" {$customerName} ", " {$name} ") || str_contains(" {$name} ", " {$customerName} "));
+        $namesSomeoneElse = ($email !== '' || $name !== '') && ! $taxNumberMatches && ! $emailMatches && ! $nameMatches;
+
+        if (! $taxNumberDiffers && ! $namesSomeoneElse) {
+            return;
+        }
+
+        $label = $taxNumberDiffers
+            ? trim((string) $party['tax_number'])
+            : (trim((string) ($party['name'] ?? '')) ?: trim((string) ($party['email'] ?? '')));
+
+        $warnings[] = __('messages.invoice_draft.customer_mismatch', [
+            'party' => Str::limit($label, 60),
+            'customer' => $customer->name,
+        ]);
     }
 
     /**
