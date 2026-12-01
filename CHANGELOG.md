@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.26.2](https://github.com/clarity-tech/invoiceInk/compare/v1.26.1...v1.26.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the frontend-dev group across 1 directory with 4 updates ([5bdb559](https://github.com/clarity-tech/invoiceInk/commit/5bdb559bd98da5b093c9353e407dbe1e48e42353))
+* **deps-dev:** bump the frontend-dev group with 4 updates ([e22f15d](https://github.com/clarity-tech/invoiceInk/commit/e22f15dad7a1fa545d67da1428824e7b1a0b5f53))
+* **deps:** bump the composer-runtime group across 1 directory with 7 updates ([ab4a8f2](https://github.com/clarity-tech/invoiceInk/commit/ab4a8f2dbd6b4aedfd31183b49a063dfa1eed573))
+* **deps:** bump the frontend-runtime group across 1 directory with 7 updates ([130ab11](https://github.com/clarity-tech/invoiceInk/commit/130ab119ebb81512f25aa23a179c6d15afbb9eec))
+* **deps:** bump the frontend-runtime group with 5 updates ([0bad4d2](https://github.com/clarity-tech/invoiceInk/commit/0bad4d2376fe9f84c6f06e47f745757175dbf751))
+* **numbering:** lock the series row while taking a number ([3d8d7d9](https://github.com/clarity-tech/invoiceInk/commit/3d8d7d94a4eb97856bf6ffd572bd2067025ef4d1))
+
+
+### Refactoring
+
+* **invoices:** drop InvoiceForm imports left behind by the card split ([ac021a4](https://github.com/clarity-tech/invoiceInk/commit/ac021a4cf8d3ae1a08c6f7bf39624d1e32d369b2))
+* **invoices:** give the shared form cards a narrower DocumentFields form ([9a279fc](https://github.com/clarity-tech/invoiceInk/commit/9a279fc8b9f49e242fca2ee5ff4ee8c8600a851e))
+* **invoices:** move the customer-change logic into useDocumentParties ([23e96af](https://github.com/clarity-tech/invoiceInk/commit/23e96af41dfcfa1742bedf814dd5d8cdae90c9fe))
+* **invoices:** move the line items and totals into ItemsCard ([8e31c3b](https://github.com/clarity-tech/invoiceInk/commit/8e31c3b5622c2ac4bab8c5dd69405b017ced20ba))
+
 ## [1.26.1](https://github.com/clarity-tech/invoiceInk/compare/v1.26.0...v1.26.1) (2026-11-29)
 
 
