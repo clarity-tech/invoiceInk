@@ -17,6 +17,7 @@ use App\Mail\Templates\EmailTemplateService;
 use App\Models\Customer;
 use App\Models\EmailDelivery;
 use App\Models\Invoice;
+use App\Models\InvoiceNumberingSeries;
 use App\Models\Organization;
 use App\Models\RecurringInvoice;
 use App\Models\RecurringInvoiceItem;
@@ -63,12 +64,12 @@ use Throwable;
  * commit, so a rollback never emails a customer about an invoice that does
  * not exist. A person issuing by hand never emails.
  *
- * On numbering races: the numbering service holds its cache lock only while
- * it takes the number, and nothing locks the series row, so a concurrent save
- * can read the counter before this transaction commits. The invoices table's
- * unique (organization, number, type) index then rejects the second insert;
- * here that surfaces as a QueryException, which is retryable. Keeping the
- * span between the mint and the commit short keeps that rare.
+ * On numbering races: the numbering service re-reads the series counter with
+ * a row lock that lasts until this transaction commits, so a concurrent save
+ * from the same series waits for it instead of reading a stale counter. The
+ * invoices table's unique (organization, number, type) index is the backstop;
+ * a violation surfaces here as a QueryException, which is retryable. Keeping
+ * the span between the mint and the commit short keeps that wait brief.
  */
 class RecurringInvoiceIssuer
 {
@@ -436,6 +437,8 @@ class RecurringInvoiceIssuer
         $reason = match ($e->getModel()) {
             Customer::class => OccurrenceReason::CustomerArchived,
             Organization::class => OccurrenceReason::OrganizationIncomplete,
+            // Deleted between the by-id lookup and the numbering service's locked re-read.
+            InvoiceNumberingSeries::class => OccurrenceReason::NumberingUnavailable,
             default => in_array($profile->organization_location_id, $e->getIds())
                 ? OccurrenceReason::OrganizationLocationArchived
                 : OccurrenceReason::CustomerLocationArchived,
