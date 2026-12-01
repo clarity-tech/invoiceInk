@@ -14,16 +14,20 @@ use App\Models\EmailDelivery;
 use App\Models\EmailTemplate;
 use App\Models\ExchangeRate;
 use App\Models\Invoice;
+use App\Models\InvoiceNumberingSeries;
 use App\Models\RecurringInvoice;
 use App\Models\RecurringInvoiceItem;
 use App\Models\RecurringInvoiceOccurrence;
+use App\Services\InvoiceCreator;
 use App\Services\RecurringInvoiceGuard;
 use App\Services\RecurringInvoiceIssuer;
 use App\ValueObjects\ContactCollection;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Mockery\MockInterface;
 
 /*
  * Run signed out with two organizations, the way the scheduled run works.
@@ -347,9 +351,28 @@ describe('guards', function () {
 
         $result = $this->issuer->issueNow($this->organization->id, $profile->id, 0, $this->user->id);
 
-        expect($result->occurrence->fresh()->reason_detail)->toBe([
+        // toEqual, not toBe: MySQL's JSON type stores keys in its own order.
+        expect($result->occurrence->fresh()->reason_detail)->toEqual([
             'changes' => ['place_of_supply' => ['before' => '27', 'after' => '29']],
         ]);
+    });
+
+    it('records a series deleted mid-issue as a numbering problem, not an archived location', function () {
+        $profile = ($this->profile)();
+        $this->partialMock(InvoiceCreator::class, function (MockInterface $creator) {
+            $creator->shouldReceive('resolveExchangeRate')->andReturn(1.0);
+            $creator->shouldReceive('create')
+                ->andThrow((new ModelNotFoundException)->setModel(InvoiceNumberingSeries::class, [999]));
+        });
+
+        $result = app(RecurringInvoiceIssuer::class)->issueNow($this->organization->id, $profile->id, 0, $this->user->id);
+
+        expect($result->outcome)->toBe(RecurringIssueOutcome::NeedsReview)
+            ->and($result->occurrence->fresh())
+            ->status->toBe(OccurrenceStatus::NeedsReview)
+            ->reason->toBe(OccurrenceReason::NumberingUnavailable)
+            ->invoice_id->toBeNull();
+        ($this->assertNothingIssued)();
     });
 
     it('names the address that dropped off the customer', function () {
