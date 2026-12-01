@@ -150,6 +150,7 @@ return [
         'past_due_date' => 'The document\'s due date, :date, has already passed, so it was not used.',
         'customer_mismatch' => 'The document names ":party", but this draft is for :customer. Check it is for the right customer.',
         'template_currency' => ':number is in :currency, but :customer is now billed in :customer_currency. Start from another document, or from none.',
+        'reference_price' => 'Rate :rate for ":line" taken from :invoice; check it.',
     ],
 
     'item_suggestion' => [

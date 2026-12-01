@@ -261,7 +261,7 @@ class InvoiceDraftBuilder
         $fallbackRate = $exported ? 0 : $this->usualTaxRate($organization, $taxRates);
         $fallbackLabel = $taxOptions->firstWhere('rate', $fallbackRate)['name'] ?? ($fallbackRate / 100).'%';
 
-        $items = $this->items((array) ($extracted['items'] ?? []), $currency, $taxRates, $fallbackRate, $fallbackLabel, $warnings);
+        $items = $this->items((array) ($extracted['items'] ?? []), $currency, $taxRates, $fallbackRate, $fallbackLabel, $warnings, $context);
 
         if (collect($items)->contains(fn (array $item): bool => $item['tax_rate'] === null)) {
             $warnings[] = __($exported ? 'messages.invoice_draft.export_tax_rate' : 'messages.invoice_draft.default_tax_rate', [
@@ -378,12 +378,18 @@ class InvoiceDraftBuilder
      * A line whose document states no tax rate is returned with a null rate,
      * for build() to fill in and say so once.
      *
+     * A line pointing at one of the context's reference lines takes what the
+     * document leaves out from that line as stored: its price only when the
+     * document states none, and always with a warning naming the invoice. The
+     * AI names a line; it never supplies the price. An id the context never
+     * handed out is ignored.
+     *
      * @param  array<int, mixed>  $lines
      * @param  array<int, int>  $taxRates  basis points the organization charges
      * @param  list<string>  $warnings
      * @return list<array{description: string, sac_code: ?string, quantity: int, unit_price: int, tax_rate: ?int}>
      */
-    private function items(array $lines, Currency $currency, array $taxRates, int $fallbackRate, string $fallbackLabel, array &$warnings): array
+    private function items(array $lines, Currency $currency, array $taxRates, int $fallbackRate, string $fallbackLabel, array &$warnings, ?InvoiceDraftContext $context = null): array
     {
         $items = [];
 
@@ -393,10 +399,28 @@ class InvoiceDraftBuilder
             $quantity = (float) ($line['quantity'] ?? 0);
             $unitPrice = $this->toMinorUnits($line['unit_price'] ?? null);
 
+            // Missing or zero is no price; a negative or unreadable one is
+            // something the document did state, and is left to be skipped.
+            $reference = $context?->reference($line['reference_line'] ?? null);
+            $statesNoPrice = trim((string) ($line['unit_price'] ?? '')) === '' || $unitPrice === 0;
+            $reusesPrice = $reference !== null && $statesNoPrice && $reference->unitPrice > 0;
+
+            if ($reusesPrice) {
+                $unitPrice = $reference->unitPrice;
+            }
+
             if ($description === '' || $quantity <= 0 || $unitPrice === null) {
                 $warnings[] = __('messages.invoice_draft.line_skipped', ['line' => Str::limit($description, 60) ?: '?']);
 
                 continue;
+            }
+
+            if ($reusesPrice) {
+                $warnings[] = __('messages.invoice_draft.reference_price', [
+                    'rate' => $currency->formatAmount($unitPrice),
+                    'line' => Str::limit($description, 60),
+                    'invoice' => $reference->invoiceNumber,
+                ]);
             }
 
             // Quantities are whole numbers here, so 7.5 hours becomes one line
@@ -422,6 +446,13 @@ class InvoiceDraftBuilder
             $percent = $line['tax_rate_percent'] ?? null;
             $taxRate = $percent === null ? null : (int) round((float) $percent * 100);
 
+            // A rate copied from the reference is checked like a stated one:
+            // the organization may no longer charge it.
+            if ($taxRate === null && $reference?->taxRate !== null) {
+                $taxRate = $reference->taxRate;
+                $percent = rtrim(rtrim(number_format($taxRate / 100, 2, '.', ''), '0'), '.');
+            }
+
             if ($taxRate !== null && ! in_array($taxRate, $taxRates, true)) {
                 $warnings[] = __('messages.invoice_draft.unknown_tax_rate', [
                     'line' => Str::limit($description, 60),
@@ -432,6 +463,10 @@ class InvoiceDraftBuilder
             }
 
             $sacCode = Str::limit(trim((string) ($line['sac_code'] ?? '')), 20, '');
+
+            if ($sacCode === '' && $reference?->sacCode !== null) {
+                $sacCode = Str::limit($reference->sacCode, 20, '');
+            }
 
             $items[] = [
                 'description' => Str::limit($description, 2000, ''),
