@@ -9,6 +9,7 @@ use App\Http\Controllers\CustomerReminderDraftController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\InvoiceDraftContextController;
 use App\Http\Controllers\InvoiceDraftController;
 use App\Http\Controllers\InvoiceEmailDraftController;
 use App\Http\Controllers\LineItemSuggestionController;
@@ -148,6 +149,8 @@ Route::middleware([
         Route::get('/invoices/{invoice}/attachments/{media}', [InvoiceController::class, 'showAttachment'])->name('invoices.attachments.show');
         Route::get('/invoices/create', [InvoiceController::class, 'create'])->name('invoices.create');
         Route::post('/invoices/draft', [InvoiceDraftController::class, 'store'])->middleware('throttle:invoice-drafts')->name('invoices.draft');
+        Route::get('/invoices/draft/customers', [InvoiceDraftContextController::class, 'customers'])->middleware('throttle:invoice-draft-lookups')->name('invoices.draft-context.customers');
+        Route::get('/invoices/draft/customers/{customer}/documents', [InvoiceDraftContextController::class, 'documents'])->middleware('throttle:invoice-draft-lookups')->whereNumber('customer')->name('invoices.draft-context.documents');
         Route::post('/invoices/item-suggestion', [LineItemSuggestionController::class, 'store'])->middleware('throttle:item-suggestions')->name('invoices.item-suggestion');
         Route::post('/invoices', [InvoiceController::class, 'store'])->name('invoices.store');
         // Deliberately registered below /invoices/create and /invoices/trash, and

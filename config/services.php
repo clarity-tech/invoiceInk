@@ -60,6 +60,9 @@ return [
         'model' => env('INVOICE_DRAFT_MODEL', 'claude-haiku-5-5'),
         'timeout' => (int) env('INVOICE_DRAFT_TIMEOUT', 60),
         'per_hour' => (int) env('INVOICE_DRAFT_PER_HOUR', 20),
+        // Listing customers and their documents for the dialog's picker. No
+        // AI call, so per minute rather than per hour.
+        'lookups_per_minute' => (int) env('INVOICE_DRAFT_LOOKUPS_PER_MINUTE', 60),
     ],
 
     // Writing emails with AI, from the send and reminder dialogs.

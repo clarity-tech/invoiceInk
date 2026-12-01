@@ -151,6 +151,7 @@ return [
         'customer_mismatch' => 'The document names ":party", but this draft is for :customer. Check it is for the right customer.',
         'template_currency' => ':number is in :currency, but :customer is now billed in :customer_currency. Start from another document, or from none.',
         'reference_price' => 'Rate :rate for ":line" taken from :invoice; check it.',
+        'lookups_rate_limited' => 'Too many lookups in the last minute. Try again shortly.',
     ],
 
     'item_suggestion' => [

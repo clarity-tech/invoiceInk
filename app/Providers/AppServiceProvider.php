@@ -50,6 +50,12 @@ class AppServiceProvider extends ServiceProvider
             ->by($request->user()?->id ?: $request->ip())
             ->response(fn () => back()->withErrors(['draft' => __('messages.invoice_draft.rate_limited')])));
 
+        // The draft dialog's customer and document lists: database reads, kept
+        // apart from the paid drafts so that browsing them costs no draft.
+        RateLimiter::for('invoice-draft-lookups', fn (Request $request) => Limit::perMinute(config('services.invoice_drafts.lookups_per_minute'))
+            ->by($request->user()?->id ?: $request->ip())
+            ->response(fn () => response()->json(['message' => __('messages.invoice_draft.lookups_rate_limited')], 429)));
+
         RateLimiter::for('item-suggestions', fn (Request $request) => Limit::perHour(config('services.item_suggestions.per_hour'))
             ->by($request->user()?->id ?: $request->ip())
             ->response(fn () => response()->json([
