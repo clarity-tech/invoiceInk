@@ -5,9 +5,22 @@ use App\Models\Invoice;
 use App\Models\User;
 
 /*
- * Drafting with AI for a customer the person chooses, from the dialog's
- * picker and from the shortcuts on a document's and a customer's page. The AI
- * is faked; the reused rate still comes from the database.
+ * User story: as a business owner billing a regular client, I want to draft
+ * this month's invoice from last month's by saying only what changed, so that
+ * I don't retype the customer, the lines and the rates every time.
+ *
+ * Acceptance:
+ * - In Draft with AI I can pick a customer, then one of their past documents
+ *   to start from, and describe the change ("same as last month but 25 hours").
+ * - The draft is for that customer, with their recipients, and a line whose
+ *   rate the message doesn't give reuses the past rate, with a warning that
+ *   names the invoice it came from.
+ * - "Draft next with AI" on a document's page opens the dialog with its
+ *   customer and the document already chosen; on a customer's page, with the
+ *   customer chosen.
+ * - Nothing is saved until I save the invoice.
+ *
+ * The AI is faked; the reused rate still comes from the database.
  */
 
 beforeEach(function () {
@@ -59,6 +72,7 @@ it('drafts for a customer and a document picked in the dialog', function () {
         ->waitForText('Drafted from pasted text')
         ->assertSee('Rate ₹2,000.00 for "Web application development" taken from INV-26012; check it.')
         ->assertSee('accounts@northwind.test')
+        ->screenshot(fullPage: true, filename: 'ai-draft-context-draft-result')
         ->assertNoJavaScriptErrors();
 
     expect(Invoice::count())->toBe(1);
@@ -82,6 +96,8 @@ it("opens the dialog from a document's page with its customer and the document c
 
 it("opens the dialog from a customer's page with the customer chosen", function () {
     $this->visit("/customers/{$this->customer->id}")
+        ->assertSee('Draft with AI')
+        ->screenshot(fullPage: false, filename: 'ai-draft-context-customer-page')
         ->click('Draft with AI')
         ->waitForText('Draft from a document')
         ->assertSelected('#draft-customer', $this->customer->id)
