@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.27.0](https://github.com/clarity-tech/invoiceInk/compare/v1.26.2...v1.27.0) (2026-12-01)
+
+
+### Features
+
+* add Draft next with AI to document and customer pages ([f599501](https://github.com/clarity-tech/invoiceInk/commit/f599501a4fee2d1788f8c46d3993a7cb320cf027))
+* draft an invoice for a customer the person chooses ([b6369d9](https://github.com/clarity-tech/invoiceInk/commit/b6369d95fdcd835f4fc788cd00fb43d6f315174b))
+* list customers and their recent documents for the draft picker ([b7735a4](https://github.com/clarity-tech/invoiceInk/commit/b7735a46cda17e9f94903e2cdf31e86e621033b0))
+* pick a customer and a document to start from in Draft with AI ([1527021](https://github.com/clarity-tech/invoiceInk/commit/1527021976c5ba4f946980f7e61db59b2811078c))
+* reuse a customer's past rate, from the database, with a warning ([5c660c1](https://github.com/clarity-tech/invoiceInk/commit/5c660c1017f7f9e6f5aaf90d368d0890259bd320))
+* show the AI a chosen customer's past documents as reference ([b80bb77](https://github.com/clarity-tech/invoiceInk/commit/b80bb77da056fd78ee7497851726465da7b3804b))
+
 ## [1.26.2](https://github.com/clarity-tech/invoiceInk/compare/v1.26.1...v1.26.2) (2026-12-01)
 
 
