@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import CustomersShow from '@/Pages/Customers/Show.vue';
 import { makeCustomer, makeLocation } from '../../helpers';
 
@@ -9,12 +9,18 @@ const {
     mockClearErrors,
     mockRouterPost,
     mockRouterDelete,
+    mockTeam,
 } = vi.hoisted(() => ({
     mockPut: vi.fn(),
     mockReset: vi.fn(),
     mockClearErrors: vi.fn(),
     mockRouterPost: vi.fn(),
     mockRouterDelete: vi.fn(),
+    mockTeam: {
+        role: 'owner',
+        permissions: ['*'] as string[],
+        ai: false as boolean | undefined,
+    },
 }));
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -50,7 +56,7 @@ vi.mock('@inertiajs/vue3', () => ({
         props: {
             auth: {
                 user: { id: 1, name: 'Test', email: 'test@test.test' },
-                currentTeam: { role: 'owner', permissions: ['*'] },
+                currentTeam: mockTeam,
             },
             flash: {},
         },
@@ -91,6 +97,12 @@ function mountComponent(propsOverride: Record<string, unknown> = {}) {
                     props: ['show'],
                 },
                 ConfirmationModal: { template: '<div />' },
+                AiDraftButton: {
+                    name: 'AiDraftButton',
+                    template:
+                        '<button data-testid="draft-with-ai">Draft with AI</button>',
+                    props: ['customer'],
+                },
                 Teleport: true,
             },
         },
@@ -98,6 +110,40 @@ function mountComponent(propsOverride: Record<string, unknown> = {}) {
 }
 
 describe('Customers/Show', () => {
+    afterEach(() => {
+        mockTeam.permissions = ['*'];
+        mockTeam.ai = false;
+    });
+
+    it('offers to draft an invoice with AI for this customer', () => {
+        mockTeam.ai = true;
+        const customer = makeCustomer({ id: 42, name: 'Northwind Traders' });
+
+        const button = mountComponent({ customer }).findComponent({
+            name: 'AiDraftButton',
+        });
+
+        expect(button.exists()).toBe(true);
+        expect(button.props('customer')).toEqual({
+            id: 42,
+            name: 'Northwind Traders',
+        });
+    });
+
+    it.each([
+        ['AI drafting is off', { ai: false, permissions: ['*'] }],
+        [
+            'the member cannot create invoices',
+            { ai: true, permissions: ['read'] },
+        ],
+    ])('does not offer AI drafting when %s', (_, team) => {
+        Object.assign(mockTeam, team);
+
+        expect(
+            mountComponent().find('[data-testid="draft-with-ai"]').exists(),
+        ).toBe(false);
+    });
+
     // Arriving straight from customer creation, the "add at least one location"
     // prompt should be the modal itself, not something to go and find.
     it('opens the location modal on arrival from customer creation', async () => {

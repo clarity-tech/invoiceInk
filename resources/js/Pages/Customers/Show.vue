@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Link, router, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Loader2 } from 'lucide-vue-next';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
+import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import {
     customerFormDialog,
     customerReminderDialog,
@@ -27,6 +28,13 @@ import type {
 } from '@/types';
 
 const { can } = usePermissions();
+
+const page = usePage();
+
+/** Draft an invoice for this customer, under the same checks as the list's button. */
+const canDraftWithAi = computed(
+    () => page.props.auth?.currentTeam?.ai === true && can('create'),
+);
 
 const props = defineProps<{
     customer: Customer & {
@@ -205,7 +213,7 @@ const showArchived = ref(false);
 <template>
     <AppLayout :title="customer.name">
         <template #header>
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <Link
                         href="/customers"
@@ -219,21 +227,27 @@ const showArchived = ref(false);
                         {{ customer.name }}
                     </h2>
                 </div>
-                <button
-                    v-if="can('update')"
-                    type="button"
-                    class="cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
-                    :aria-busy="formDialog.busy"
-                    v-on="formDialog.intent"
-                    @click="openEdit"
-                >
-                    <Loader2
-                        v-if="formDialog.busy"
-                        class="mr-1.5 -ml-0.5 inline size-4 animate-spin align-[-3px]"
-                        aria-hidden="true"
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                    <AiDraftButton
+                        v-if="canDraftWithAi"
+                        :customer="{ id: customer.id, name: customer.name }"
                     />
-                    Edit Customer
-                </button>
+                    <button
+                        v-if="can('update')"
+                        type="button"
+                        class="cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
+                        :aria-busy="formDialog.busy"
+                        v-on="formDialog.intent"
+                        @click="openEdit"
+                    >
+                        <Loader2
+                            v-if="formDialog.busy"
+                            class="mr-1.5 -ml-0.5 inline size-4 animate-spin align-[-3px]"
+                            aria-hidden="true"
+                        />
+                        Edit Customer
+                    </button>
+                </div>
             </div>
         </template>
 
