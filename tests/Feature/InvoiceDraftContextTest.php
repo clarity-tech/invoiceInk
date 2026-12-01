@@ -304,6 +304,108 @@ it('keeps the reference bounded, and unable to close its tags', function () {
         ->and(substr_count($context->toPrompt(), '</reference_invoices>'))->toBe(1);
 });
 
+/**
+ * A drafted line, as InvoiceDrafter returns it with a context.
+ *
+ * @return array<string, mixed>
+ */
+function referencedLine(array $overrides = []): array
+{
+    return array_merge([
+        'description' => 'Development',
+        'sac_code' => null,
+        'quantity' => 25,
+        'unit_price' => '0',
+        'tax_rate_percent' => null,
+        'reference_line' => 'R1',
+    ], $overrides);
+}
+
+it('reuses a past rate as the database has it, naming the invoice it came from', function (array $line) {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    $template = pastDocument($organization, $customer, 'INV-26012', '2026-09-30');
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id, 'template_invoice_id' => $template->id, 'text' => 'Same as last month but 25 hours.'], [
+        'items' => [$line],
+    ])->assertInertia(fn (Assert $page) => $page
+        ->where('defaults.customer_id', $customer->id)
+        ->where('defaults.items', [['description' => 'Development', 'sac_code' => '998314', 'quantity' => 25, 'unit_price' => 200000, 'tax_rate' => 1800]])
+        ->where('draft.warnings', ['Rate ₹2,000.00 for "Development" taken from INV-26012; check it.']));
+})->with([
+    'a zero price' => [referencedLine()],
+    'no price at all' => [array_diff_key(referencedLine(), ['unit_price' => true])],
+    'a lower-case id' => [referencedLine(['reference_line' => ' r1 '])],
+]);
+
+it('ignores a reference line it never handed out', function (Closure $setUp, mixed $referenceLine) {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    $setUp($organization, $customer);
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id], [
+        'items' => [referencedLine(['reference_line' => $referenceLine, 'tax_rate_percent' => 18])],
+    ])->assertInertia(fn (Assert $page) => $page
+        ->where('defaults.items.0.unit_price', 0)
+        ->where('defaults.items.0.sac_code', null)
+        ->where('draft.warnings', ['"Development" has no price yet.']));
+})->with([
+    'an id past the end' => [fn (Organization $organization, Customer $customer) => pastDocument($organization, $customer, 'INV-26012', '2026-09-30'), 'R2'],
+    'an invoice number' => [fn (Organization $organization, Customer $customer) => pastDocument($organization, $customer, 'INV-26012', '2026-09-30'), 'INV-26012'],
+    'no id' => [fn (Organization $organization, Customer $customer) => pastDocument($organization, $customer, 'INV-26012', '2026-09-30'), null],
+    'a line on a document in another currency' => [fn (Organization $organization, Customer $customer) => pastDocument($organization, $customer, 'INV-DOLLARS', '2026-09-30', null, ['currency' => 'USD']), 'R1'],
+    "a line on another organization's document" => [function () {
+        $other = contextOrganization();
+        pastDocument($other, northwind($other), 'INV-THEIRS', '2026-09-30');
+    }, 'R1'],
+]);
+
+it('keeps a price the document states over the one in the reference', function () {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    pastDocument($organization, $customer, 'INV-26012', '2026-09-30');
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id], [
+        'items' => [referencedLine(['unit_price' => '2,200.00'])],
+    ])->assertInertia(fn (Assert $page) => $page
+        ->where('defaults.items', [['description' => 'Development', 'sac_code' => '998314', 'quantity' => 25, 'unit_price' => 220000, 'tax_rate' => 1800]])
+        ->where('draft.warnings', []));
+});
+
+it('does not price a discount line from the reference', function () {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    pastDocument($organization, $customer, 'INV-26012', '2026-09-30');
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id], [
+        'items' => [referencedLine(['unit_price' => '-500'])],
+    ])->assertInertia(fn (Assert $page) => $page
+        ->where('defaults.items', [])
+        ->where('draft.warnings', [
+            'A line could not be read ("Development"). Add it yourself if it should be billed.',
+            'No billable lines were found. Add them before saving.',
+        ]));
+});
+
+it('reuses the rate before splitting a fractional quantity, and checks a copied tax rate', function () {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    pastDocument($organization, $customer, 'INV-26012', '2026-09-30', [
+        ['description' => 'Development', 'sac_code' => '998314', 'quantity' => 40, 'unit_price' => 200000, 'tax_rate' => 1200],
+    ]);
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id], [
+        'items' => [referencedLine(['quantity' => 7.5])],
+        'stated_total' => '17,700.00',
+    ])->assertInertia(fn (Assert $page) => $page
+        ->where('defaults.items', [['description' => 'Development (7.5 × ₹2,000.00)', 'sac_code' => '998314', 'quantity' => 1, 'unit_price' => 1500000, 'tax_rate' => 1800]])
+        ->where('draft.warnings', [
+            'Rate ₹2,000.00 for "Development" taken from INV-26012; check it.',
+            '"Development" is for 7.5 units. Quantities are whole numbers here, so it is one line at the full amount, with the units in its description.',
+            '"Development (7.5 × ₹2,000.00)" states 12% tax, which is not one of your rates, so it uses GST 18% instead.',
+        ]));
+});
+
 it('asks for nothing new when no customer is chosen', function () {
     $organization = contextOrganization();
     northwind($organization);
