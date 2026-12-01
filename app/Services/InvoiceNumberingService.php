@@ -87,8 +87,7 @@ class InvoiceNumberingService implements InvoiceNumberingServiceInterface
         $lockKey = "invoice-numbering-series-{$series->id}";
 
         return Cache::lock($lockKey, 10)->block(5, function () use ($series, $organization) {
-            // Refresh the series inside the lock to get the latest current_number
-            $series->refresh();
+            $this->lockLatestCounter($series);
 
             $sequenceNumber = $this->getNextNumber($series);
             $maxAttempts = 1000;
@@ -114,6 +113,30 @@ class InvoiceNumberingService implements InvoiceNumberingServiceInterface
                 "Unable to allocate a unique invoice number for series '{$series->name}' after {$maxAttempts} attempts."
             );
         });
+    }
+
+    /**
+     * Re-read the series with a row lock that lasts until the caller's
+     * transaction ends.
+     *
+     * A plain re-read is not enough inside a transaction. Under MySQL's default
+     * REPEATABLE READ it returns the snapshot from the transaction's first read,
+     * so a number another request committed after that is invisible, and the
+     * same number is taken twice. A locking read always returns the latest
+     * committed counter. The row lock also makes a concurrent mint from this
+     * series wait until this transaction commits or rolls back. The cache lock
+     * cannot do that: it is released as soon as the number is taken, before the
+     * commit. Outside a transaction the row lock ends with the statement, and
+     * the cache lock is what serializes.
+     */
+    protected function lockLatestCounter(InvoiceNumberingSeries $series): void
+    {
+        $latest = $series->newQueryWithoutScopes()
+            ->whereKey($series->getKey())
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $series->setRawAttributes($latest->getAttributes(), true);
     }
 
     /**
