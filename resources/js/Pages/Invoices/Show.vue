@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import { FileCheck, Paperclip, Pencil, Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
+import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import DocumentOpenActions from '@/Components/Invoice/DocumentOpenActions.vue';
 import PaymentModal from '@/Components/Invoice/PaymentModal.vue';
 import RemindAction from '@/Components/Invoice/RemindAction.vue';
@@ -71,6 +72,44 @@ const { can } = usePermissions();
  */
 const canUpdate = computed(() => can('update'));
 const canDelete = computed(() => can('delete'));
+
+const page = usePage();
+
+/**
+ * "Draft next with AI" opens the draft dialog for this customer, starting
+ * from this document: the same checks as the list's Draft with AI button,
+ * plus a live customer (an archived one is not loaded, and cannot be drafted
+ * for). The document is offered as the starting point only when it is in the
+ * currency the customer is billed in now, as the server refuses any other.
+ */
+const draftNext = computed(() => {
+    const customer = props.invoice.customer;
+
+    if (
+        page.props.auth?.currentTeam?.ai !== true ||
+        !can('create') ||
+        !customer
+    ) {
+        return null;
+    }
+
+    const draftCurrency =
+        customer.currency ?? page.props.auth?.currentTeam?.currency;
+
+    return {
+        customer: { id: customer.id, name: customer.name },
+        template:
+            draftCurrency === props.invoice.currency
+                ? {
+                      id: props.invoice.id,
+                      invoice_number: props.invoice.invoice_number,
+                      issued_at: props.invoice.issued_at,
+                      total: props.invoice.total,
+                      currency: props.invoice.currency,
+                  }
+                : null,
+    };
+});
 
 const isEstimate = computed(() => props.invoice.type === 'estimate');
 const documentLabel = computed(() =>
@@ -368,6 +407,14 @@ function deletePayment() {
                         :template-type="reminderTemplate"
                         :customer-reminder="customerReminder"
                         open-from-url
+                    />
+                    <AiDraftButton
+                        v-if="draftNext"
+                        :type="invoice.type"
+                        :customer="draftNext.customer"
+                        :template="draftNext.template"
+                        label="Draft next with AI"
+                        size="sm"
                     />
                     <Button
                         v-if="canUpdate"
