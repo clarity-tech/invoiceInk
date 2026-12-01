@@ -186,7 +186,11 @@ class InvoiceDraftBuilder
             ? "Draft the {$type} from this:\n\n<document>\n{$text}\n</document>"
             : "Draft the {$type} from the attached document.";
 
-        $response = (new InvoiceDrafter($organization, $type))->prompt(
+        if ($context) {
+            $prompt = $context->toPrompt()."\n\n".$prompt;
+        }
+
+        $response = (new InvoiceDrafter($organization, $type, $context))->prompt(
             $prompt,
             attachments: $attachments,
             provider: Lab::Anthropic,
