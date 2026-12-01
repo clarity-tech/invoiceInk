@@ -148,6 +148,8 @@ return [
         'export_tax_rate' => 'The document does not state the tax rate for every line. This customer is overseas, so those lines are at :rate, as exports usually are.',
         'total_mismatch' => 'The document\'s total is :stated, but these lines add up to :total. Check the prices, quantities and tax rates.',
         'past_due_date' => 'The document\'s due date, :date, has already passed, so it was not used.',
+        'customer_mismatch' => 'The document names ":party", but this draft is for :customer. Check it is for the right customer.',
+        'template_currency' => ':number is in :currency, but :customer is now billed in :customer_currency. Start from another document, or from none.',
     ],
 
     'item_suggestion' => [
