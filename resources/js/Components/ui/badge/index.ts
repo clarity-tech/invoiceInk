@@ -20,9 +20,9 @@ export const badgeVariants = cva(
                  * row is.
                  *
                  * `infoSoft` is sky rather than green on purpose. StatusBadge
-                 * already spends gray, brand, yellow, amber, green and red, so
-                 * a green pill one column from a green "Paid" pill reads as a
-                 * status. Sky is the nearest hue none of them uses.
+                 * spends gray, blue, teal, amber and green, so a green pill one
+                 * column from a green "Paid" pill reads as a status. Sky is a
+                 * hue none of them uses, though it sits next to Sent's blue.
                  */
                 brandSoft:
                     'border-transparent bg-primary-soft text-primary-soft-foreground',
