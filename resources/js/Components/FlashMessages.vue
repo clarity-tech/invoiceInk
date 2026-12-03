@@ -6,7 +6,16 @@ import { useFlash } from '@/composables/useFlash';
 const { flash, hasFlash } = useFlash();
 const visible = ref(false);
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
-let stopListening: (() => void) | null = null;
+let stopListening: (() => void)[] = [];
+
+/**
+ * Whether the visit under way asked for some props and not the flash. A
+ * partial reload leaves every prop it did not ask for at its previous value,
+ * so announcing after one would repeat news already shown: a send settling on
+ * the document page used to bring "Sending the invoice." back beside "Email
+ * sent".
+ */
+let flashLeftOut = false;
 
 /**
  * Show whatever the latest response flashed, for four seconds.
@@ -44,7 +53,19 @@ function announce() {
 announce();
 
 onMounted(() => {
-    stopListening = router.on('success', announce);
+    stopListening = [
+        router.on('start', ({ detail: { visit } }) => {
+            flashLeftOut =
+                visit.only.length > 0
+                    ? !visit.only.includes('flash')
+                    : visit.except.includes('flash');
+        }),
+        router.on('success', () => {
+            if (!flashLeftOut) {
+                announce();
+            }
+        }),
+    ];
 });
 
 onBeforeUnmount(() => {
@@ -52,7 +73,7 @@ onBeforeUnmount(() => {
         clearTimeout(hideTimer);
     }
 
-    stopListening?.();
+    stopListening.forEach((stop) => stop());
 });
 
 const showError = computed(() => visible.value && !!flash.value.error);
