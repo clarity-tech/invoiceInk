@@ -8,6 +8,7 @@ use App\Currency;
 use App\Enums\IndianState;
 use App\Enums\InvoiceStatus;
 use App\Models\Scopes\OrganizationScope;
+use App\Support\EmailRecipients;
 use App\ValueObjects\ShareLink;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -128,6 +129,28 @@ class Invoice extends Model implements HasMedia
     public function latestEmailDelivery(): HasOne
     {
         return $this->hasOne(EmailDelivery::class)->latestOfMany();
+    }
+
+    /**
+     * What a new document copied from this one keeps besides its customer,
+     * lines, dates and terms, whether it is duplicated or drafted with AI
+     * from it. Whether the location and series are still live is checked
+     * where the form is built.
+     *
+     * @return array{notes: string, tds_rate: int|null, tds_section: string, tcs_rate: int|null, tcs_section: string, organization_location_id: int|null, invoice_numbering_series_id: int|null, email_recipients: list<array{email: string, checked: bool}>}
+     */
+    public function carriedDefaults(): array
+    {
+        return [
+            'notes' => $this->notes ?? '',
+            'tds_rate' => $this->tds_rate,
+            'tds_section' => $this->tds_section ?? '',
+            'tcs_rate' => $this->tcs_rate,
+            'tcs_section' => $this->tcs_section ?? '',
+            'organization_location_id' => $this->organization_location_id,
+            'invoice_numbering_series_id' => $this->invoice_numbering_series_id,
+            'email_recipients' => EmailRecipients::normalize($this->email_recipients ?? []),
+        ];
     }
 
     public function isInvoice(): bool

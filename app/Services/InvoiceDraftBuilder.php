@@ -13,6 +13,7 @@ use App\Models\User;
 use App\ValueObjects\DraftReferenceLine;
 use App\ValueObjects\InvoiceDraft;
 use App\ValueObjects\InvoiceDraftContext;
+use App\ValueObjects\SuggestedTerms;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -43,7 +44,10 @@ class InvoiceDraftBuilder
     /** Characters of each line's description the AI is shown. */
     public const DESCRIPTION_LENGTH = 300;
 
-    public function __construct(private readonly InvoiceCalculator $calculator) {}
+    public function __construct(
+        private readonly InvoiceCalculator $calculator,
+        private readonly DocumentTermsResolver $terms,
+    ) {}
 
     /**
      * Shown only to organizations that opted in, and only once a key is set.
@@ -200,6 +204,7 @@ class InvoiceDraftBuilder
 
         return $this->build(
             $organization,
+            $type,
             $response->toArray(),
             $file?->getClientOriginalName() ?? __('messages.invoice_draft.pasted_text'),
             $context,
@@ -210,9 +215,13 @@ class InvoiceDraftBuilder
      * With a context the customer is the one the person chose, and is only
      * checked against the document; without one it is matched from it.
      *
+     * The terms are never the AI's: a template's are copied as they are, and
+     * otherwise they are the ones a new document for the customer starts with.
+     *
+     * @param  'invoice'|'estimate'  $type
      * @param  array<string, mixed>  $extracted  as InvoiceDrafter::schema() describes it
      */
-    public function build(Organization $organization, array $extracted, string $source, ?InvoiceDraftContext $context = null): InvoiceDraft
+    public function build(Organization $organization, string $type, array $extracted, string $source, ?InvoiceDraftContext $context = null): InvoiceDraft
     {
         $warnings = [];
         $defaults = [];
@@ -280,11 +289,52 @@ class InvoiceDraftBuilder
         $defaults['subject'] = Str::limit(trim((string) ($extracted['subject'] ?? '')), 255, '');
         $defaults['order_number'] = Str::limit(trim((string) ($extracted['order_number'] ?? '')), 255, '');
 
-        if ($dueAt = $this->dueDate($extracted, $warnings)) {
+        $template = $context?->template;
+
+        if ($dueAt = $this->dueDate($extracted, $warnings, $template)) {
             $defaults['due_at'] = $dueAt;
         }
 
-        return new InvoiceDraft($defaults, $warnings, $source);
+        if ($template && $customer) {
+            $defaults = array_merge($defaults, $this->fromTemplate($template, $customer));
+        }
+
+        $terms = filled($template?->terms)
+            ? SuggestedTerms::fromInvoice($template)
+            : $this->terms->for($organization, $type, $customer);
+
+        return new InvoiceDraft([...$defaults, ...$terms->toArray()], $warnings, $source);
+    }
+
+    /**
+     * What a template carries into the draft besides its lines and terms: what
+     * Duplicate keeps, over the customer's defaults. Its addresses and place
+     * of supply only when it has them, falling back to the customer's primary
+     * address for one they no longer have, and its recipients when it named
+     * any.
+     *
+     * @return array<string, mixed>
+     */
+    private function fromTemplate(Invoice $template, Customer $customer): array
+    {
+        $liveLocation = fn (?int $id): ?int => $id !== null && $customer->locations->contains('id', $id) ? $id : null;
+
+        $carried = $template->carriedDefaults();
+
+        if ($carried['email_recipients'] === []) {
+            unset($carried['email_recipients']);
+        }
+
+        if ($billing = $liveLocation($template->customer_location_id)) {
+            $carried['customer_location_id'] = $billing;
+            $carried['customer_shipping_location_id'] = $liveLocation($template->customer_shipping_location_id) ?? $billing;
+        }
+
+        if (filled($template->place_of_supply)) {
+            $carried['place_of_supply'] = $template->place_of_supply;
+        }
+
+        return $carried;
     }
 
     /**
@@ -530,12 +580,13 @@ class InvoiceDraftBuilder
     /**
      * Invoices are issued today, so a due date is taken from the document only
      * when it is not already past; otherwise its payment terms, otherwise the
-     * create form's own default.
+     * template's (a template due 15 days after it was issued makes a draft due
+     * 15 days from today), otherwise the create form's own default.
      *
      * @param  array<string, mixed>  $extracted
      * @param  list<string>  $warnings
      */
-    private function dueDate(array $extracted, array &$warnings): ?string
+    private function dueDate(array $extracted, array &$warnings, ?Invoice $template = null): ?string
     {
         $today = CarbonImmutable::today();
         $stated = (string) ($extracted['due_date'] ?? '');
@@ -552,13 +603,14 @@ class InvoiceDraftBuilder
             $warnings[] = __('messages.invoice_draft.past_due_date', ['date' => $dueAt->format('j M Y')]);
         }
 
+        $term = fn (mixed $days): bool => is_int($days) && $days >= 0 && $days <= 365;
         $days = $extracted['payment_terms_days'] ?? null;
 
-        if (is_int($days) && $days >= 0 && $days <= 365) {
-            return $today->addDays($days)->toDateString();
+        if (! $term($days) && $template?->issued_at !== null && $template->due_at !== null) {
+            $days = (int) $template->issued_at->startOfDay()->diffInDays($template->due_at->startOfDay(), false);
         }
 
-        return null;
+        return $term($days) ? $today->addDays($days)->toDateString() : null;
     }
 
     /**

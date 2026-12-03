@@ -3,6 +3,7 @@
 use App\Ai\Agents\InvoiceDrafter;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\Location;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\InvoiceDraftBuilder;
@@ -502,4 +503,145 @@ it('limits how often the picker lists are fetched, apart from drafts', function 
 
     InvoiceDrafter::fake([contextDrafterOutput()]);
     postDraftWithContext($organization->owner, [])->assertRedirectContains('/invoices/create?draft=');
+});
+
+it("starts from the template's terms, copied rather than written by the AI", function () {
+    $organization = contextOrganization(['default_terms' => 'Our default terms.']);
+    $customer = northwind($organization);
+    pastDocument($organization, $customer, 'INV-26003', '2026-09-30', null, ['terms' => 'Newer terms.']);
+    $template = pastDocument($organization, $customer, 'INV-26001', '2026-07-31', null, ['terms' => "Pay within 15 days.\nInterest at 18% after that."]);
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id, 'template_invoice_id' => $template->id])
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('defaults.terms', "Pay within 15 days.\nInterest at 18% after that.")
+            ->where('defaults.terms_from', 'INV-26001'));
+});
+
+it('takes the terms last used with the customer when the template has none, or there is no template', function (bool $withTemplate) {
+    $organization = contextOrganization(['default_terms' => 'Our default terms.']);
+    $customer = northwind($organization);
+    pastDocument($organization, $customer, 'INV-26001', '2026-08-31', null, ['terms' => 'Last used.']);
+    $template = pastDocument($organization, $customer, 'INV-26002', '2026-09-30', null, ['terms' => null]);
+
+    openDraftWithContext($organization, array_filter([
+        'customer_id' => $customer->id,
+        'template_invoice_id' => $withTemplate ? $template->id : null,
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->where('defaults.terms', 'Last used.')
+        ->where('defaults.terms_from', 'INV-26001'));
+})->with(['a template without terms' => true, 'no template' => false]);
+
+it("falls back to the organization's default terms, for an invoice or an estimate", function (string $type) {
+    $organization = contextOrganization(['default_terms' => 'Our default terms.']);
+    $customer = northwind($organization);
+
+    InvoiceDrafter::fake([contextDrafterOutput()]);
+    $response = postDraftWithContext($organization->owner, ['customer_id' => $customer->id, 'type' => $type]);
+
+    test()->get($response->headers->get('Location'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('defaults.terms', 'Our default terms.')
+            ->where('defaults.terms_from', null));
+})->with(['invoice', 'estimate']);
+
+it("carries the template's notes, withholding, addresses, recipients, numbering and payment term", function () {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    $branch = Location::factory()->create(['locatable_type' => Customer::class, 'locatable_id' => $customer->id, 'state' => 'Maharashtra']);
+    $warehouse = Location::factory()->create(['locatable_type' => Customer::class, 'locatable_id' => $customer->id]);
+    $office = Location::factory()->create(['locatable_type' => Organization::class, 'locatable_id' => $organization->id]);
+    $series = createNumberingSeries(['name' => 'Retainers', 'prefix' => 'RET'], $organization);
+    $template = pastDocument($organization, $customer, 'RET-0007', '2026-09-01', null, [
+        'due_at' => '2026-09-16',
+        'notes' => 'Thank you for the continued work.',
+        'tds_rate' => 1000,
+        'tds_section' => '194J',
+        'tcs_rate' => 100,
+        'tcs_section' => '206C(1H)',
+        'customer_location_id' => $branch->id,
+        'customer_shipping_location_id' => $warehouse->id,
+        'place_of_supply' => '27',
+        'email_recipients' => [['email' => 'ap@northwind.test', 'checked' => true], ['email' => 'accounts@northwind.test', 'checked' => false]],
+        'organization_location_id' => $office->id,
+        'invoice_numbering_series_id' => $series->id,
+    ]);
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id, 'template_invoice_id' => $template->id])
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('defaults.notes', 'Thank you for the continued work.')
+            ->where('defaults.tds_rate', 1000)
+            ->where('defaults.tds_section', '194J')
+            ->where('defaults.tcs_rate', 100)
+            ->where('defaults.tcs_section', '206C(1H)')
+            ->where('defaults.customer_location_id', $branch->id)
+            ->where('defaults.customer_shipping_location_id', $warehouse->id)
+            ->where('defaults.place_of_supply', '27')
+            ->where('defaults.email_recipients', [['email' => 'ap@northwind.test', 'checked' => true], ['email' => 'accounts@northwind.test', 'checked' => false]])
+            ->where('defaults.organization_location_id', $office->id)
+            ->where('defaults.invoice_numbering_series_id', $series->id)
+            ->where('defaults.due_at', '2026-10-31'));
+});
+
+it("lets the document's own due date or terms win over the template's term", function (array $output, string $dueAt) {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    $template = pastDocument($organization, $customer, 'INV-26001', '2026-09-01', null, ['due_at' => '2026-09-16']);
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id, 'template_invoice_id' => $template->id], $output)
+        ->assertInertia(fn (Assert $page) => $page->where('defaults.due_at', $dueAt));
+})->with([
+    'a stated due date' => [['due_date' => '2026-11-30'], '2026-11-30'],
+    'stated terms' => [['payment_terms_days' => 30], '2026-11-15'],
+]);
+
+it('keeps the usual address, location and series when the template\'s are gone', function () {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    $branch = Location::factory()->create(['locatable_type' => Customer::class, 'locatable_id' => $customer->id]);
+    $office = Location::factory()->create(['locatable_type' => Organization::class, 'locatable_id' => $organization->id]);
+    $series = createNumberingSeries(['name' => 'Old series', 'prefix' => 'OLD'], $organization);
+    $template = pastDocument($organization, $customer, 'OLD-0001', '2026-09-01', null, [
+        'customer_location_id' => $branch->id,
+        'customer_shipping_location_id' => $branch->id,
+        'organization_location_id' => $office->id,
+        'invoice_numbering_series_id' => $series->id,
+    ]);
+    $branch->delete();
+    $office->delete();
+    $series->update(['is_active' => false]);
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id, 'template_invoice_id' => $template->id])
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('defaults.customer_location_id', $customer->primary_location_id)
+            ->where('defaults.customer_shipping_location_id', $customer->primary_location_id)
+            ->where('defaults.organization_location_id', $organization->primary_location_id)
+            ->whereNot('defaults.invoice_numbering_series_id', $series->id));
+});
+
+it('copies nothing but terms from history when no template is chosen', function () {
+    $organization = contextOrganization();
+    $customer = northwind($organization);
+    pastDocument($organization, $customer, 'INV-26001', '2026-09-01', null, ['notes' => 'Old notes.', 'tds_rate' => 1000, 'tds_section' => '194J']);
+
+    openDraftWithContext($organization, ['customer_id' => $customer->id])
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('defaults.notes')
+            ->missing('defaults.tds_rate')
+            ->where('defaults.due_at', '2026-11-15'));
+});
+
+it("drops the customer's terms with the customer when they are archived before the draft is opened", function () {
+    $organization = contextOrganization(['default_terms' => 'Our default terms.']);
+    $customer = northwind($organization);
+    pastDocument($organization, $customer, 'INV-26001', '2026-09-01', null, ['terms' => 'Their terms.']);
+
+    InvoiceDrafter::fake([contextDrafterOutput()]);
+    $response = postDraftWithContext($organization->owner, ['customer_id' => $customer->id]);
+    $customer->delete();
+
+    test()->get($response->headers->get('Location'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('defaults.customer_id')
+            ->where('defaults.terms', 'Our default terms.')
+            ->where('defaults.terms_from', null));
 });
