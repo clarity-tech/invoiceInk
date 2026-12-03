@@ -98,10 +98,36 @@ function makePaginatedInvoices(
     };
 }
 
+// What InvoiceController::index() sends: each type's own statuses, and every
+// status on the All tab.
+const statusOptionsByTab = {
+    all: {
+        draft: 'Draft',
+        sent: 'Sent',
+        accepted: 'Accepted',
+        partially_paid: 'Partially Paid',
+        paid: 'Paid',
+        void: 'Void',
+    },
+    invoice: {
+        draft: 'Draft',
+        sent: 'Sent',
+        partially_paid: 'Partially Paid',
+        paid: 'Paid',
+        void: 'Void',
+    },
+    estimate: {
+        draft: 'Draft',
+        sent: 'Sent',
+        accepted: 'Accepted',
+        void: 'Void',
+    },
+};
+
 const defaultProps = () => ({
     invoices: makePaginatedInvoices(),
     filters: { type: null, status: null },
-    statusOptions: { draft: 'Draft', sent: 'Sent', paid: 'Paid', void: 'Void' },
+    statusOptionsByTab,
     aiDrafting: false,
 });
 
@@ -355,10 +381,103 @@ describe('Invoices/Index', () => {
         );
     });
 
-    it('shows status filter with all options', () => {
-        const wrapper = mountComponent();
-        const options = wrapper.findAll('select option');
-        expect(options.length).toBe(5); // All Statuses + 4 options
+    describe('status filter', () => {
+        const optionLabels = (wrapper: ReturnType<typeof mountComponent>) =>
+            wrapper.findAll('#status-filter option').map((o) => o.text());
+
+        const clickTab = async (
+            wrapper: ReturnType<typeof mountComponent>,
+            label: string,
+        ) => {
+            await wrapper
+                .findAll('button')
+                .find((b) => b.text() === label)!
+                .trigger('click');
+        };
+
+        it('offers every status on the All tab', () => {
+            const wrapper = mountComponent();
+
+            expect(optionLabels(wrapper)).toEqual([
+                'All Statuses',
+                'Draft',
+                'Sent',
+                'Accepted',
+                'Partially Paid',
+                'Paid',
+                'Void',
+            ]);
+        });
+
+        it('leaves Accepted out on the Invoices tab', () => {
+            const wrapper = mountComponent({
+                filters: { type: 'invoice', status: null },
+            });
+
+            expect(optionLabels(wrapper)).toEqual([
+                'All Statuses',
+                'Draft',
+                'Sent',
+                'Partially Paid',
+                'Paid',
+                'Void',
+            ]);
+        });
+
+        it('leaves the paid statuses out on the Estimates tab', () => {
+            const wrapper = mountComponent({
+                filters: { type: 'estimate', status: null },
+            });
+
+            expect(optionLabels(wrapper)).toEqual([
+                'All Statuses',
+                'Draft',
+                'Sent',
+                'Accepted',
+                'Void',
+            ]);
+        });
+
+        it('swaps the options when the tab changes', async () => {
+            const wrapper = mountComponent();
+
+            await clickTab(wrapper, 'Estimates');
+
+            expect(optionLabels(wrapper)).not.toContain('Paid');
+            expect(optionLabels(wrapper)).toContain('Accepted');
+        });
+
+        it('drops a status the new tab does not have', async () => {
+            const wrapper = mountComponent({
+                filters: { type: 'invoice', status: 'paid' },
+            });
+
+            await clickTab(wrapper, 'Estimates');
+
+            expect(mockRouterGet).toHaveBeenCalledWith(
+                '/invoices',
+                { type: 'estimate' },
+                expect.any(Object),
+            );
+            expect(
+                (wrapper.find('#status-filter').element as HTMLSelectElement)
+                    .value,
+            ).toBe('');
+        });
+
+        it('keeps a status the new tab also has', async () => {
+            const wrapper = mountComponent({
+                filters: { type: 'estimate', status: 'accepted' },
+            });
+
+            await clickTab(wrapper, 'All');
+
+            expect(mockRouterGet).toHaveBeenCalledWith(
+                '/invoices',
+                { status: 'accepted' },
+                expect.any(Object),
+            );
+        });
     });
 
     it('renders type badge for invoice', () => {

@@ -44,6 +44,7 @@ import type {
     InvoiceAttachment,
     InvoiceReminderOffer,
     ShareLink,
+    StatusCorrection,
     TdsPreset,
 } from '@/types';
 
@@ -54,6 +55,8 @@ const props = defineProps<{
     taxOptions: TaxRateOption[];
     numberingSeries: InvoiceNumberingSeries[];
     statusOptions: Record<string, string>;
+    /** Null unless the saved status is not one this type can have. */
+    statusCorrection: StatusCorrection | null;
     taxLabels: Record<string, string>;
     attachments: InvoiceAttachment[];
     shareLink: ShareLink;
@@ -224,6 +227,7 @@ function deletePayment() {
                 :tax-options="taxOptions"
                 :numbering-series="numberingSeries"
                 :status-options="statusOptions"
+                :status-correction="statusCorrection"
                 :tax-labels="taxLabels"
                 :attachments="attachments"
                 :indian-states="indianStates"

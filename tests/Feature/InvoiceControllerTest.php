@@ -17,7 +17,7 @@ test('can render invoice list page', function () {
         ->component('Invoices/Index')
         ->has('invoices')
         ->has('filters')
-        ->has('statusOptions')
+        ->has('statusOptionsByTab')
     );
 });
 

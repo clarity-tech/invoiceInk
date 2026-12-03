@@ -80,6 +80,7 @@ function mountComponent(propsOverride = {}) {
             taxOptions: [makeTaxOption()],
             numberingSeries: [makeNumberingSeries()],
             statusOptions: { draft: 'Draft', sent: 'Sent', paid: 'Paid' },
+            statusCorrection: null,
             taxLabels: { IN: 'GSTIN', US: 'EIN' },
             attachments: [],
             shareLink: {

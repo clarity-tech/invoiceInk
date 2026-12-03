@@ -444,16 +444,31 @@ class Invoice extends Model implements HasMedia
     {
         $totalPaid = $this->settledByPayments();
 
-        $status = match (true) {
-            $totalPaid >= $this->total => InvoiceStatus::PAID,
-            $totalPaid > 0 => InvoiceStatus::PARTIALLY_PAID,
-            default => InvoiceStatus::SENT,
-        };
-
         $this->update([
             'amount_paid' => $totalPaid,
-            'status' => $status,
+            'status' => InvoiceStatus::fromPayments($totalPaid, $this->total),
         ]);
+    }
+
+    /**
+     * The status to offer in place of a saved one that does not belong to this
+     * document's type, or null when the saved one does.
+     *
+     * Only documents saved before statuses were per type need one: an invoice
+     * left "Accepted", or an estimate marked paid. The edit form opens with
+     * this selected and says why, so the change is seen before it is saved
+     * rather than made behind the user's back. An invoice takes what its
+     * payments say; an estimate marked paid had been agreed to.
+     */
+    public function correctedStatus(): ?InvoiceStatus
+    {
+        if ($this->status === null || $this->status->appliesTo($this->type)) {
+            return null;
+        }
+
+        return $this->isEstimate()
+            ? InvoiceStatus::ACCEPTED
+            : InvoiceStatus::fromPayments((int) $this->amount_paid, (int) $this->total);
     }
 
     public function getPaymentPercentageAttribute(): float

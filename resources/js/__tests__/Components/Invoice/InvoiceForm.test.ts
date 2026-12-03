@@ -947,6 +947,110 @@ describe('Invoice/InvoiceForm', () => {
         });
     });
 
+    // Invoices saved as Accepted before statuses were per type. The select
+    // no longer offers it, so the form opens on the server's proposal and
+    // says so rather than saving a different status unannounced.
+    describe('a saved status the type cannot have', () => {
+        const invoiceStatusOptions = {
+            draft: 'Draft',
+            sent: 'Sent',
+            partially_paid: 'Partially Paid',
+            paid: 'Paid',
+            void: 'Void',
+        };
+
+        const acceptedInvoice = makeInvoice({
+            id: 77,
+            customer_id: 1,
+            organization_id: 1,
+            status: 'accepted',
+            organization_location: orgLocation,
+            customer_location: custLocation,
+            customer_shipping_location: custLocation,
+        });
+
+        const mountCorrected = () =>
+            mountComponent({
+                mode: 'edit',
+                invoice: acceptedInvoice,
+                statusOptions: invoiceStatusOptions,
+                statusCorrection: {
+                    from: 'accepted',
+                    from_label: 'Accepted',
+                    to: 'sent',
+                    to_label: 'Sent',
+                },
+            });
+
+        const statusSelect = (wrapper: ReturnType<typeof mountComponent>) =>
+            wrapper
+                .findAll('select')
+                .find((select) =>
+                    select
+                        .findAll('option')
+                        .some(
+                            (option) => option.attributes('value') === 'void',
+                        ),
+                )!;
+
+        it('opens on the proposed status rather than a blank select', () => {
+            const wrapper = mountCorrected();
+
+            expect(
+                (statusSelect(wrapper).element as HTMLSelectElement).value,
+            ).toBe('sent');
+        });
+
+        it('says what was saved and what saving will change it to', () => {
+            const notice = mountCorrected().find(
+                '[data-testid="status-correction"]',
+            );
+
+            expect(notice.text()).toContain(
+                'This invoice was saved as Accepted, a status only estimates can have.',
+            );
+            expect(notice.text()).toContain('Saving will change it to Sent.');
+            expect(notice.text()).toContain(
+                'It is worked out from what has been paid so far.',
+            );
+        });
+
+        it('names the status the user picks instead', async () => {
+            const wrapper = mountCorrected();
+
+            await statusSelect(wrapper).setValue('void');
+
+            const notice = wrapper.find('[data-testid="status-correction"]');
+            expect(notice.text()).toContain('Saving will change it to Void.');
+            expect(notice.text()).not.toContain('what has been paid');
+        });
+
+        it('saves the status shown, not the one it replaced', async () => {
+            const wrapper = mountCorrected();
+
+            await wrapper.find('form').trigger('submit');
+
+            expect(mockPut).toHaveBeenCalled();
+            expect(formRef.current?.status).toBe('sent');
+        });
+
+        it('shows no notice when the saved status belongs to the type', () => {
+            const wrapper = mountComponent({
+                mode: 'edit',
+                invoice: { ...acceptedInvoice, status: 'sent' },
+                statusOptions: invoiceStatusOptions,
+                statusCorrection: null,
+            });
+
+            expect(
+                wrapper.find('[data-testid="status-correction"]').exists(),
+            ).toBe(false);
+            expect(
+                (statusSelect(wrapper).element as HTMLSelectElement).value,
+            ).toBe('sent');
+        });
+    });
+
     describe('date fields', () => {
         it('renders issue date and due date inputs', () => {
             const wrapper = mountComponent();
