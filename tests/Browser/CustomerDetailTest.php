@@ -203,3 +203,78 @@ it('downloads a statement for the financial year from the detail page', function
             'USD 2025-04-01 2026-03-31',
         );
 });
+
+it('shows where the account stands and starts an invoice for the customer', function () {
+    $user = User::factory()->withPersonalTeam()->create([
+        'email' => 'customer-detail-account@example.test',
+    ]);
+
+    $org = detailPageOrganization($user);
+    $customer = createCustomerWithLocation(['name' => 'Northwind Traders', 'currency' => 'INR'], [
+        'name' => 'Northwind Chennai',
+        'city' => 'Chennai',
+        'state' => 'Tamil Nadu',
+        'country' => 'IN',
+    ], $org);
+
+    $invoice = createInvoiceWithItems([
+        'invoice_number' => 'INV-26014',
+        'status' => 'sent',
+        'currency' => 'INR',
+        'issued_at' => now()->subDays(40),
+        'due_at' => now()->subDays(10),
+        'subtotal' => 10000000,
+        'tax' => 1800000,
+        'total' => 11800000,
+    ], [], $org, $customer);
+    $invoice->payments()->create([
+        'amount' => 5000000,
+        'currency' => 'INR',
+        'payment_date' => now()->subDays(5)->toDateString(),
+        'payment_method' => 'upi',
+    ]);
+    $invoice->recalculatePaymentStatus();
+
+    createInvoiceWithItems([
+        'invoice_number' => 'INV-26023',
+        'status' => 'sent',
+        'currency' => 'INR',
+        'issued_at' => now()->subDays(2),
+        'due_at' => now()->addDays(28),
+        'subtotal' => 2000000,
+        'tax' => 360000,
+        'total' => 2360000,
+    ], [], $org, $customer);
+
+    createInvoiceWithItems([
+        'invoice_number' => 'INV-26021',
+        'status' => 'sent',
+        'currency' => 'USD',
+        'issued_at' => now()->subDays(3),
+        'due_at' => now()->addDays(27),
+        'subtotal' => 420000,
+        'tax' => 0,
+        'total' => 420000,
+    ], [], $org, $customer);
+
+    $this->actingAs($user);
+
+    $page = visit("/customers/{$customer->id}")
+        ->assertNoJavaScriptErrors()
+        // Outstanding: the ₹68,000 left on the overdue one plus the new one.
+        ->assertSeeIn('[data-testid="balance-INR"]', '₹91,600.00')
+        ->assertSeeIn('[data-testid="balance-USD"]', '$4,200.00')
+        ->assertSeeIn("[data-testid=\"document-{$invoice->id}\"]", 'Partially Paid')
+        ->assertSee('INV-26021')
+        ->assertSee('Recent payments')
+        ->assertSee('UPI');
+
+    // The form opens with the customer chosen and their address filled in,
+    // which the form only does by itself when its select is changed.
+    $page->click('a:has-text("New invoice")')
+        ->waitForText('New Invoice')
+        ->assertNoJavaScriptErrors()
+        ->assertSelected('select:has(option:text("Select customer"))', (string) $customer->id)
+        ->assertSelected('select[aria-label="Billing Address"]', (string) $customer->primary_location_id)
+        ->assertSee('Shipping address is the same as the billing address.');
+});
