@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, useForm, router } from '@inertiajs/vue3';
-import { Loader2 } from 'lucide-vue-next';
+import { Loader2, MessageCircle } from 'lucide-vue-next';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import { customerFormDialog } from '@/Components/lazyDialogs';
@@ -12,8 +12,17 @@ import type { Customer, Contact } from '@/types';
 
 const { can } = usePermissions();
 
+/**
+ * A customer as the list receives it: with a location count, and a WhatsApp
+ * link that the server sets only for a phone that can be a mobile.
+ */
+type ListedCustomer = Customer & {
+    locations_count: number;
+    whatsapp_url?: string | null;
+};
+
 interface PaginatedCustomers {
-    data: (Customer & { locations_count: number })[];
+    data: ListedCustomer[];
     current_page: number;
     last_page: number;
     per_page: number;
@@ -198,14 +207,31 @@ function primaryEmail(customer: Customer): string {
     return customer.emails?.[0]?.email ?? '';
 }
 
-function locationSummary(customer: Customer): string {
+/** "City, State" of the primary location, or '' when there is none to show. */
+function primaryLocationSummary(customer: ListedCustomer): string {
     const loc = customer.primary_location;
 
-    if (!loc) {
-        return '-';
+    return loc ? formatLocationSummary(loc, props.countryNames) : '';
+}
+
+function countLocations(count: number): string {
+    return `${count} ${count === 1 ? 'location' : 'locations'}`;
+}
+
+/**
+ * The line under the primary address. Most customers have one location, so a
+ * "1 location" line under every row said nothing; only extra locations are
+ * worth a line. Without a primary address to show there is nothing to be
+ * "more" than, and the main line gives the count instead.
+ */
+function otherLocations(customer: ListedCustomer): string {
+    const others = customer.locations_count - 1;
+
+    if (others < 1 || !primaryLocationSummary(customer)) {
+        return '';
     }
 
-    return formatLocationSummary(loc, props.countryNames) || '-';
+    return `+${others} more ${others === 1 ? 'location' : 'locations'}`;
 }
 </script>
 
@@ -339,8 +365,14 @@ function locationSummary(customer: Customer): string {
                 >
                     <thead class="hidden bg-muted/60 md:table-header-group">
                         <tr>
+                            <!-- The name is what people scan for, so it
+                                 gets the widest column and wraps to two
+                                 lines before anything is cut off. Email
+                                 and location truncate (with the full text
+                                 in a title) at narrower caps below xl, so
+                                 they give way to it on smaller screens. -->
                             <th
-                                class="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
+                                class="w-[30%] px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                             >
                                 Name
                             </th>
@@ -386,7 +418,7 @@ function locationSummary(customer: Customer): string {
                                 >
                                     <Link
                                         :href="`/customers/${customer.id}`"
-                                        class="block max-w-[260px] truncate text-primary hover:text-primary-soft-foreground"
+                                        class="line-clamp-2 break-words text-primary hover:text-primary-soft-foreground"
                                         :title="customer.name"
                                     >
                                         {{ customer.name }}
@@ -401,20 +433,70 @@ function locationSummary(customer: Customer): string {
                                         hidden: !primaryEmail(customer),
                                     }"
                                 >
-                                    <div
-                                        class="max-w-[260px] truncate"
+                                    <a
+                                        v-if="primaryEmail(customer)"
+                                        :href="`mailto:${primaryEmail(customer)}`"
+                                        class="block truncate rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:max-w-40 xl:max-w-60"
                                         :title="primaryEmail(customer)"
                                     >
                                         {{ primaryEmail(customer) }}
-                                    </div>
+                                    </a>
+                                    <template v-else>
+                                        <span
+                                            class="text-faint-foreground"
+                                            aria-hidden="true"
+                                            >&mdash;</span
+                                        >
+                                        <span class="sr-only">No email</span>
+                                    </template>
                                 </td>
                                 <td
                                     class="col-start-1 row-start-3 text-sm whitespace-nowrap text-muted-foreground md:table-cell md:px-4 md:py-4"
                                     :class="{
-                                        hidden: !customer.formatted_phone,
+                                        hidden: !customer.phone,
                                     }"
                                 >
-                                    {{ customer.formatted_phone ?? '-' }}
+                                    <div
+                                        v-if="customer.phone"
+                                        class="flex items-center gap-1"
+                                    >
+                                        <a
+                                            :href="`tel:${customer.phone}`"
+                                            class="rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                        >
+                                            {{
+                                                customer.formatted_phone ??
+                                                customer.phone
+                                            }}
+                                        </a>
+                                        <!-- WhatsApp is how many of these
+                                             customers are reached, and wa.me
+                                             opens a chat without saving the
+                                             number first. The server leaves
+                                             the link out for landlines. -->
+                                        <a
+                                            v-if="customer.whatsapp_url"
+                                            :href="customer.whatsapp_url"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            :aria-label="`Chat with ${customer.name} on WhatsApp`"
+                                            title="Chat on WhatsApp"
+                                            class="-my-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-faint-foreground transition-colors hover:bg-success-soft hover:text-success-soft-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                        >
+                                            <MessageCircle
+                                                class="size-4"
+                                                aria-hidden="true"
+                                            />
+                                        </a>
+                                    </div>
+                                    <template v-else>
+                                        <span
+                                            class="text-faint-foreground"
+                                            aria-hidden="true"
+                                            >&mdash;</span
+                                        >
+                                        <span class="sr-only">No phone</span>
+                                    </template>
                                 </td>
                                 <td
                                     class="col-start-2 row-start-2 text-right text-sm whitespace-nowrap text-muted-foreground md:px-4 md:py-4 md:text-left"
@@ -424,29 +506,35 @@ function locationSummary(customer: Customer): string {
                                 <td
                                     class="col-span-2 row-start-4 min-w-0 text-sm text-muted-foreground md:px-4 md:py-4"
                                 >
-                                    <!-- On a phone the count below already
-                                         says there is none; a lone "-" in the
-                                         card would only look like a gap. -->
                                     <div
-                                        class="max-w-[200px] truncate"
-                                        :class="{
-                                            'hidden md:block':
-                                                locationSummary(customer) ===
-                                                '-',
-                                        }"
-                                        :title="locationSummary(customer)"
+                                        v-if="primaryLocationSummary(customer)"
+                                        class="truncate md:max-w-40 xl:max-w-50"
+                                        :title="
+                                            primaryLocationSummary(customer)
+                                        "
                                     >
-                                        {{ locationSummary(customer) }}
+                                        {{ primaryLocationSummary(customer) }}
                                     </div>
                                     <div
+                                        v-else-if="customer.locations_count > 0"
+                                    >
+                                        {{
+                                            countLocations(
+                                                customer.locations_count,
+                                            )
+                                        }}
+                                    </div>
+                                    <!-- A customer can have no location
+                                         yet; it is added on the detail page
+                                         the name links to. -->
+                                    <div v-else class="text-faint-foreground">
+                                        No locations yet
+                                    </div>
+                                    <div
+                                        v-if="otherLocations(customer)"
                                         class="mt-1 text-xs text-faint-foreground"
                                     >
-                                        {{ customer.locations_count }}
-                                        {{
-                                            customer.locations_count === 1
-                                                ? 'location'
-                                                : 'locations'
-                                        }}
+                                        {{ otherLocations(customer) }}
                                     </div>
                                 </td>
                                 <td

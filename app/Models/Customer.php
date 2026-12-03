@@ -63,6 +63,16 @@ class Customer extends Model
         return PhoneNumber::format($this->phone);
     }
 
+    /**
+     * A link that opens a WhatsApp chat with the customer's phone, or null
+     * when there is no phone or it is a landline. Not appended by default:
+     * only the customer list shows it, so only it pays for the lookup.
+     */
+    public function getWhatsappUrlAttribute(): ?string
+    {
+        return PhoneNumber::whatsAppUrl($this->phone);
+    }
+
     public function locations(): MorphMany
     {
         return $this->morphMany(Location::class, 'locatable');
