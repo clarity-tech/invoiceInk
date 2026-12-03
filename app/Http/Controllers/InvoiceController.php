@@ -24,6 +24,7 @@ use App\Services\CustomerReminders;
 use App\Services\EstimateToInvoiceConverter;
 use App\Services\InvoiceCreator;
 use App\Services\InvoiceDraftBuilder;
+use App\Services\PaymentService;
 use App\Services\TdsTcsCalculator;
 use App\Support\EmailRecipients;
 use App\ValueObjects\ContactCollection;
@@ -203,6 +204,8 @@ class InvoiceController extends Controller
             // A send lands here before the worker has done anything. While this
             // holds, the page asks InvoiceEmailStatusController until it settles.
             'emailSending' => $invoice->hasEmailInProgress(),
+            // Record payment is offered only where PaymentService would take it.
+            'acceptsPayments' => $invoice->acceptsPayments(),
             // Offered from the reminder dialog when the customer owes on others too.
             'customerReminder' => $invoice->canBeReminded() && $invoice->customer
                 ? $reminders->draft($invoice->customer, minimum: 2)
@@ -497,6 +500,8 @@ class InvoiceController extends Controller
                 'template_type' => ($invoice->isOverdue() ? EmailTemplateType::InvoiceOverdue : EmailTemplateType::InvoiceReminder)->value,
                 'customer' => $invoice->customer ? $reminders->draft($invoice->customer, minimum: 2) : null,
             ] : null,
+            // Record Payment is offered only where PaymentService would take it.
+            'acceptsPayments' => $invoice->acceptsPayments(),
             'customers' => $customers,
             'organizationLocations' => $organizationLocations,
             'taxOptions' => $taxOptions,
@@ -900,18 +905,13 @@ class InvoiceController extends Controller
             : $pdfService->downloadEstimatePdf($invoice);
     }
 
-    public function recordPayment(Request $request, Invoice $invoice): RedirectResponse
+    public function recordPayment(Request $request, Invoice $invoice, PaymentService $payments): RedirectResponse
     {
         $this->authorize('update', $invoice);
 
-        // Recording a payment recalculates the status to Paid or Partially
-        // Paid, neither of which an estimate can be. The page only offers it
-        // on invoices; this stops a request that asks anyway.
-        if ($invoice->isEstimate()) {
-            throw ValidationException::withMessages([
-                'amount' => 'Payments can only be recorded on invoices, not estimates.',
-            ]);
-        }
+        // Before the fields: a void invoice or an estimate is refused whatever
+        // was typed, and saying why beats a list of field errors.
+        $this->assertPayable($payments, $invoice);
 
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:0'],
@@ -937,25 +937,24 @@ class InvoiceController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($invoice, $validated, $tdsAmount) {
-            $invoice->payments()->create([
-                'amount' => $validated['amount'],
-                'tds_amount' => $tdsAmount,
-                'tds_section' => $tdsAmount > 0 ? ($validated['tds_section'] ?? null) : null,
-                'currency' => $invoice->currency,
-                'payment_date' => $validated['payment_date'],
-                'payment_method' => $validated['payment_method'] ?? null,
-                'reference' => $validated['reference'] ?? null,
-                'notes' => $validated['notes'] ?? null,
-            ]);
-
-            $invoice->recalculatePaymentStatus();
-        });
+        $payments->recordPayment($invoice, [
+            'amount' => $validated['amount'],
+            'tds_amount' => $tdsAmount,
+            'tds_section' => $validated['tds_section'] ?? null,
+            'payment_date' => $validated['payment_date'],
+            'payment_method' => $validated['payment_method'] ?? null,
+            'reference' => $validated['reference'] ?? null,
+            'notes' => $validated['notes'] ?? null,
+        ]);
 
         return back()->with('success', 'Payment recorded.');
     }
 
-    public function deletePayment(Invoice $invoice, Payment $payment): RedirectResponse
+    /**
+     * Deleting stays open on a void invoice, as a correction to a payment
+     * recorded before it was voided; the invoice stays void.
+     */
+    public function deletePayment(Invoice $invoice, Payment $payment, PaymentService $payments): RedirectResponse
     {
         // Deleting a payment is destructive financial data removal → delete perm.
         $this->authorize('delete', $invoice);
@@ -963,12 +962,19 @@ class InvoiceController extends Controller
         // Payment is not org-scoped, so ensure it actually belongs to this invoice.
         abort_unless($payment->invoice_id === $invoice->id, 404);
 
-        DB::transaction(function () use ($invoice, $payment) {
-            $payment->delete();
-            $invoice->recalculatePaymentStatus();
-        });
+        $payments->deletePayment($payment);
 
         return back()->with('success', 'Payment deleted.');
+    }
+
+    /** PaymentService's refusal, as an error the payment form can show. */
+    private function assertPayable(PaymentService $payments, Invoice $invoice): void
+    {
+        try {
+            $payments->assertPayable($invoice);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
     }
 
     /*

@@ -66,6 +66,11 @@ const props = defineProps<{
     reminder: InvoiceReminderOffer | null;
     /** An email about this document is still being sent. */
     emailSending: boolean;
+    /**
+     * Whether the server would take a payment: false for an estimate and for
+     * a void invoice. Invoice::acceptsPayments() is the rule.
+     */
+    acceptsPayments: boolean;
 }>();
 
 /**
@@ -244,8 +249,13 @@ function deletePayment() {
                     <CardHeader>
                         <CardTitle>Payments</CardTitle>
                         <CardAction>
+                            <!--
+                                A void invoice keeps its payment history,
+                                and a payment can still be deleted as a
+                                correction, but it takes no new ones.
+                            -->
                             <Button
-                                v-if="balanceDue > 0"
+                                v-if="acceptsPayments && balanceDue > 0"
                                 variant="outline"
                                 size="sm"
                                 @click="showPaymentModal = true"

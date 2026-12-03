@@ -461,10 +461,32 @@ class Invoice extends Model implements HasMedia
     }
 
     /**
+     * Whether a payment can be recorded against this document.
+     *
+     * An estimate never takes one, and a void invoice is closed. A draft does:
+     * a payment means it reached the customer, however it got there, and the
+     * payment moves it on to Partially Paid or Paid. PaymentService enforces
+     * this; the document pages read it to decide whether to offer the button.
+     */
+    public function acceptsPayments(): bool
+    {
+        return $this->isInvoice() && $this->status !== InvoiceStatus::VOID;
+    }
+
+    /**
      * Recalculate amount_paid from payments and update status accordingly.
+     *
+     * A void invoice stays void. A payment recorded before it was voided can
+     * still be deleted as a correction, but that must not reopen it.
      */
     public function recalculatePaymentStatus(): void
     {
+        if ($this->status === InvoiceStatus::VOID) {
+            $this->update(['amount_paid' => $this->settledByPayments()]);
+
+            return;
+        }
+
         $totalPaid = $this->settledByPayments();
 
         $this->update([

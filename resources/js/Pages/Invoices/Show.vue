@@ -72,6 +72,11 @@ const props = defineProps<{
     countryNames: Record<string, string>;
     /** An email about this document is still being sent. */
     emailSending: boolean;
+    /**
+     * Whether the server would take a payment: false for an estimate and for
+     * a void invoice. Invoice::acceptsPayments() is the rule.
+     */
+    acceptsPayments: boolean;
 }>();
 
 const { can } = usePermissions();
@@ -187,7 +192,7 @@ const tileColumns = computed(
 );
 
 const canRecordPayment = computed(
-    () => !isEstimate.value && balanceDue.value > 0 && canUpdate.value,
+    () => props.acceptsPayments && balanceDue.value > 0 && canUpdate.value,
 );
 
 const items = computed(() => props.invoice.items ?? []);

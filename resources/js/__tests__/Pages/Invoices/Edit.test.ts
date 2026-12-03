@@ -91,6 +91,7 @@ function mountComponent(propsOverride = {}) {
             tdsPresets: [],
             reminder: null,
             emailSending: false,
+            acceptsPayments: true,
             ...propsOverride,
         },
         global: {
@@ -178,6 +179,21 @@ describe('Invoices/Edit', () => {
         const wrapper = mountComponent({
             invoice: makeInvoice({ total: 10000, amount_paid: 10000 }),
         });
+        expect(wrapper.text()).not.toContain('Record Payment');
+    });
+
+    // A void invoice keeps its payment history but takes no new payments;
+    // the server says which through acceptsPayments.
+    it('hides Record Payment when the invoice takes no payments', () => {
+        const wrapper = mountComponent({
+            invoice: makeInvoice({
+                status: 'void',
+                total: 10000,
+                amount_paid: 0,
+            }),
+            acceptsPayments: false,
+        });
+        expect(wrapper.text()).toContain('Payments');
         expect(wrapper.text()).not.toContain('Record Payment');
     });
 
