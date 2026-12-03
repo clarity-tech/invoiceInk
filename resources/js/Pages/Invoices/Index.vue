@@ -8,6 +8,10 @@ import InvoiceListFilters, {
     type InvoiceListFilterOptions,
     type InvoiceListFilterState,
 } from '@/Components/Invoice/InvoiceListFilters.vue';
+import InvoiceListSummary, {
+    type InvoiceListSummaryData,
+    type SummaryFigure,
+} from '@/Components/Invoice/InvoiceListSummary.vue';
 import ListSortButton from '@/Components/Invoice/ListSortButton.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -49,6 +53,8 @@ interface AppliedFilters {
     to?: string | null;
     currency?: string | null;
     overdue?: boolean;
+    outstanding?: boolean;
+    paid?: string | null;
     sort?: SortColumn | null;
     direction?: SortDirection | null;
     /** The page size in use; the server always sends it. */
@@ -60,6 +66,8 @@ const props = withDefaults(
         invoices: PaginatedInvoices;
         filters: AppliedFilters;
         filterOptions?: InvoiceListFilterOptions;
+        /** Null when the organization has no invoices yet: the strip is hidden. */
+        summary?: InvoiceListSummaryData | null;
         /**
          * The page sizes the server accepts. It always sends them; the default is
          * the same list, so the page still renders if it ever does not.
@@ -133,6 +141,8 @@ function filterStateFrom(filters: AppliedFilters): InvoiceListFilterState {
         to: filters.to ?? '',
         currency: filters.currency ?? '',
         overdue: filters.overdue ?? false,
+        outstanding: filters.outstanding ?? false,
+        paid: filters.paid ?? '',
     };
 }
 
@@ -160,7 +170,9 @@ const hasActiveFilters = computed(() => {
         filters.customer !== null ||
         filters.period ||
         filters.currency ||
-        filters.overdue,
+        filters.overdue ||
+        filters.outstanding ||
+        filters.paid,
     );
 });
 
@@ -173,7 +185,9 @@ const isFiltered = computed(() => {
         filters.customer ||
         filters.period ||
         filters.currency ||
-        filters.overdue,
+        filters.overdue ||
+        filters.outstanding ||
+        filters.paid,
     );
 });
 
@@ -261,6 +275,49 @@ const sortChoice = computed({
 });
 
 /**
+ * The summary figure the list is showing exactly, to mark it: the Invoices
+ * tab with that one toggle on and nothing else narrowing it.
+ */
+const currentFigure = computed<SummaryFigure | null>(() => {
+    const filters = props.filters;
+    const toggles = [
+        filters.outstanding && 'outstanding',
+        filters.overdue && 'overdue',
+        filters.paid === 'this_month' && 'paid',
+    ].filter(Boolean) as SummaryFigure[];
+
+    const narrowedOtherwise =
+        filters.status ||
+        filters.customer ||
+        filters.period ||
+        filters.currency;
+
+    return filters.type === 'invoice' &&
+        toggles.length === 1 &&
+        !narrowedOtherwise
+        ? toggles[0]
+        : null;
+});
+
+/**
+ * Opens the list on exactly the invoices a figure adds up: the Invoices tab
+ * and that figure's toggle, with every other filter cleared. Anything else
+ * would make the list disagree with the number just clicked. The page size
+ * and the sort stay, since they change how the rows show, not which.
+ */
+function showFigure(figure: SummaryFigure) {
+    activeTab.value = 'invoice';
+    statusFilter.value = '';
+    listFilters.value = {
+        ...filterStateFrom({ type: null, status: null }),
+        outstanding: figure === 'outstanding',
+        overdue: figure === 'overdue',
+        paid: figure === 'paid' ? 'this_month' : '',
+    };
+    applyFilters();
+}
+
+/**
  * Every filter change rebuilds the query from scratch, which also drops the
  * page number: page 3 of one filter is not page 3 of the next. The page size
  * is carried along, but left out at the default so the usual URL stays clean.
@@ -299,6 +356,14 @@ function applyFilters() {
 
     if (filters.overdue) {
         params.overdue = '1';
+    }
+
+    if (filters.outstanding) {
+        params.outstanding = '1';
+    }
+
+    if (filters.paid) {
+        params.paid = filters.paid;
     }
 
     if (sortColumn.value && sortDirection.value) {
@@ -412,6 +477,14 @@ const tabs: { key: Tab; label: string }[] = [
         </template>
 
         <div class="px-4 sm:px-0">
+            <InvoiceListSummary
+                v-if="summary"
+                :summary="summary"
+                :current="currentFigure"
+                class="mb-4"
+                @show="showFigure"
+            />
+
             <!-- Filter Tabs and Status -->
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div

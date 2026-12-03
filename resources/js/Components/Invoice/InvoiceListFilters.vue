@@ -13,6 +13,9 @@ export interface InvoiceListFilterState {
     to: string;
     currency: string;
     overdue: boolean;
+    outstanding: boolean;
+    /** "this_month", or "" for no payment filter. */
+    paid: string;
 }
 
 export interface InvoiceListFilterOptions {
@@ -174,7 +177,27 @@ const toggleClasses =
             date, so it cuts across Sent, Partially Paid and Draft alike.
         -->
         <!-- A row of their own on a phone, so the selects keep their width. -->
-        <div class="flex w-full items-center gap-2 sm:w-auto">
+        <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <!--
+                Invoices still owed, whatever their status says: the summary's
+                Outstanding figure opens the list with this on.
+            -->
+            <button
+                id="outstanding-filter"
+                type="button"
+                :aria-pressed="modelValue.outstanding"
+                :class="
+                    cn(
+                        toggleClasses,
+                        modelValue.outstanding
+                            ? 'border-warning/50 bg-warning/10 text-warning'
+                            : 'border-input bg-background text-soft-foreground hover:bg-muted hover:text-foreground',
+                    )
+                "
+                @click="update({ outstanding: !modelValue.outstanding })"
+            >
+                Outstanding
+            </button>
             <button
                 id="overdue-filter"
                 type="button"
@@ -190,6 +213,30 @@ const toggleClasses =
                 @click="update({ overdue: !modelValue.overdue })"
             >
                 Overdue
+            </button>
+            <!-- Invoices that took a payment this month, by payment date. -->
+            <button
+                id="paid-filter"
+                type="button"
+                :aria-pressed="modelValue.paid === 'this_month'"
+                :class="
+                    cn(
+                        toggleClasses,
+                        modelValue.paid === 'this_month'
+                            ? 'border-success/50 bg-success/10 text-success'
+                            : 'border-input bg-background text-soft-foreground hover:bg-muted hover:text-foreground',
+                    )
+                "
+                @click="
+                    update({
+                        paid:
+                            modelValue.paid === 'this_month'
+                                ? ''
+                                : 'this_month',
+                    })
+                "
+            >
+                Paid this month
             </button>
 
             <slot />
