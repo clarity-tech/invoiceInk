@@ -35,6 +35,29 @@ test('index shows paginated customers', function () {
         );
 });
 
+test('index gives each customer a WhatsApp link only for a mobile number', function () {
+    $organization = createOrganizationWithLocation();
+
+    createCustomerWithLocation(['name' => 'Mobile Customer', 'phone' => '+919876543210'], [], $organization);
+    createCustomerWithLocation(['name' => 'Landline Customer', 'phone' => '+914023456789'], [], $organization);
+    createCustomerWithLocation(['name' => 'No Phone Customer', 'phone' => null], [], $organization);
+
+    $this->actingAs($organization->owner);
+
+    $this->get('/customers')
+        ->assertInertia(function ($page) {
+            $links = collect($page->toArray()['props']['customers']['data'])
+                ->pluck('whatsapp_url', 'name')
+                ->sortKeys();
+
+            expect($links->all())->toBe([
+                'Landline Customer' => null,
+                'Mobile Customer' => 'https://wa.me/919876543210',
+                'No Phone Customer' => null,
+            ]);
+        });
+});
+
 test('index searches customers by name', function () {
     $organization = createOrganizationWithLocation();
 

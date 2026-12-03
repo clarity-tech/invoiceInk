@@ -81,13 +81,25 @@ it('renders the customer list actions without clipping at desktop width', functi
         // The zero-location customer is still listed; managing its locations
         // happens on the detail page the name links to.
         ->assertSee('Locationless Trading Company Limited')
-        ->assertSee('0 locations')
+        ->assertSee('No locations yet')
+        // Names wrap to a second line rather than being cut off at the first:
+        // the longest one is shown whole, not clipped to a fixed width.
+        ->assertScript(
+            "function() { const a = document.querySelector('tbody a[title=\"Riverbend Institute of Medical Sciences Limited\"]'); return !!a && a.scrollWidth <= a.clientWidth && a.scrollHeight <= a.clientHeight; }",
+        )
         // The real regression guard: the table's scroll container must not overflow
         // horizontally at desktop width (1px tolerance for sub-pixel rounding).
         ->assertScript(
             "function() { const el = document.querySelector('.overflow-x-auto'); return el ? (el.scrollWidth - el.clientWidth) <= 1 : false; }",
         )
         ->screenshot(fullPage: true, filename: 'layout/customer-list-desktop');
+
+    // A small laptop too: below xl, email and location truncate shorter and
+    // the name wraps, so the Actions column still fits without scrolling.
+    $page->resize(1024, 768)
+        ->assertScript(
+            "function() { const el = document.querySelector('.overflow-x-auto'); return el ? (el.scrollWidth - el.clientWidth) <= 1 : false; }",
+        );
 });
 
 it('reaches the location manager from the listing for a customer with no locations', function () {
@@ -109,11 +121,14 @@ it('reaches the location manager from the listing for a customer with no locatio
 
     $this->actingAs($user);
 
+    // The list and the detail page both say "No locations yet", so wait for
+    // the detail page by its own path and its add button.
     visit('/customers')
-        ->assertSee('0 locations')
+        ->assertSee('No locations yet')
         ->click('a:has-text("Locationless Trading Company Limited")')
-        ->waitForText('No locations yet')
-        ->assertSee('+ Add location');
+        ->waitForText('+ Add location')
+        ->assertPathBeginsWith('/customers/')
+        ->assertSee('No locations yet');
 });
 
 it('lays each customer out as a card on a phone, with nothing scrolled out of reach', function () {
