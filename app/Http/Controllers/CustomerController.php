@@ -12,6 +12,7 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Location;
 use App\Services\CustomerReminders;
+use App\Services\CustomerStatements;
 use App\Support\PhoneNumber;
 use App\ValueObjects\ContactCollection;
 use Illuminate\Http\RedirectResponse;
@@ -65,7 +66,7 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function show(Request $request, Customer $customer, CustomerReminders $reminders): Response
+    public function show(Request $request, Customer $customer, CustomerReminders $reminders, CustomerStatements $statements): Response
     {
         $this->authorize('view', $customer);
 
@@ -79,6 +80,12 @@ class CustomerController extends Controller
             // arrival. Flashed, not a query param, so a reload does not reopen it.
             'promptLocation' => (bool) $request->session()->get('prompt_location', false),
             'reminder' => $reminders->draft($customer),
+            // What the Statement dialog offers: the currencies a statement
+            // can be in, and the financial-year periods it can start from.
+            'statement' => fn (): array => [
+                'currencies' => array_map(fn (Currency $currency): string => $currency->value, $statements->currencies($customer)),
+                'periods' => $statements->periods($customer->organization),
+            ],
             'currencies' => Currency::options(),
             'countries' => Country::options(),
             'countryNames' => Country::names(),

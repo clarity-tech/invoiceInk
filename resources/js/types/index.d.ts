@@ -191,6 +191,26 @@ export interface CustomerReminderDraft {
     body: string;
 }
 
+/** A date range, both ends inclusive, as `YYYY-MM-DD`. */
+export interface DateRange {
+    from: string;
+    to: string;
+}
+
+/**
+ * What the customer page's Statement dialog offers; see
+ * CustomerStatements::currencies() and periods().
+ */
+export interface CustomerStatementOptions {
+    /** The customer's own currency first. Never empty. */
+    currencies: Currency[];
+    periods: {
+        /** The current financial year to today. */
+        this_year: DateRange;
+        last_year: DateRange;
+    };
+}
+
 /** What the edit page needs to offer Remind; see InvoiceController::edit(). */
 export interface InvoiceReminderOffer {
     template_type: string;

@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CustomersShow from '@/Pages/Customers/Show.vue';
+import type { Currency } from '@/types';
 import { makeCustomer, makeLocation } from '../../helpers';
 
 const {
@@ -77,6 +78,13 @@ function defaultProps() {
         indianStates: {},
         gstTreatments: {},
         reminder: null,
+        statement: {
+            currencies: ['INR'] as Currency[],
+            periods: {
+                this_year: { from: '2026-04-01', to: '2026-12-04' },
+                last_year: { from: '2025-04-01', to: '2026-03-31' },
+            },
+        },
     };
 }
 
@@ -286,5 +294,13 @@ describe('Customers/Show', () => {
         await toggle!.trigger('click');
 
         expect(wrapper.text()).toContain('Old Warehouse');
+    });
+    it('offers a statement of account for this customer', () => {
+        const statement = mountComponent({
+            customer: makeCustomer({ id: 42 }),
+        }).findComponent({ name: 'StatementAction' });
+
+        expect(statement.props('customerId')).toBe(42);
+        expect(statement.props('options').currencies).toEqual(['INR']);
     });
 });
