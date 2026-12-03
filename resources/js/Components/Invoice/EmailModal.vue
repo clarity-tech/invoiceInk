@@ -251,7 +251,9 @@ function send() {
         ...data,
         template_type: selectedTemplateType.value,
     })).post(`/invoices/${props.invoice.id}/send-email`, {
-        preserveScroll: true,
+        // A send lands on the document page, which opens at the top; only a
+        // validation error keeps this page where it is.
+        preserveScroll: 'errors',
         onSuccess: () => emit('close'),
     });
 }
@@ -487,8 +489,13 @@ function send() {
         <DialogFooter>
             <template #meta>{{ sendSummary }}</template>
             <Button variant="outline" @click="emit('close')">Cancel</Button>
-            <Button :disabled="form.processing || !hasRecipients" @click="send">
-                <Send />
+            <Button
+                :disabled="form.processing || !hasRecipients"
+                :aria-busy="form.processing"
+                @click="send"
+            >
+                <Loader2 v-if="form.processing" class="animate-spin" />
+                <Send v-else />
                 {{ form.processing ? 'Sending...' : 'Send' }}
             </Button>
         </DialogFooter>

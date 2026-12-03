@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { FileCheck, Paperclip, Pencil, Plus, Trash2 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import {
+    AlertTriangle,
+    Check,
+    FileCheck,
+    Loader2,
+    Paperclip,
+    Pencil,
+    Plus,
+    Trash2,
+} from 'lucide-vue-next';
+import { computed, onBeforeUnmount, ref, type Component } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import DocumentOpenActions from '@/Components/Invoice/DocumentOpenActions.vue';
@@ -28,6 +37,7 @@ import {
     TableRow,
 } from '@/Components/ui/table';
 import { formatBytes } from '@/composables/useFileAttachments';
+import { useEmailSendProgress } from '@/composables/useEmailSendProgress';
 import { currencySymbol } from '@/composables/useFormatMoney';
 import { formatDate } from '@/composables/useFormatDate';
 import { formatLocationLine } from '@/composables/useLocationFormat';
@@ -60,6 +70,8 @@ const props = defineProps<{
     tdsPresets: TdsPreset[];
     taxLabels: Record<string, string>;
     countryNames: Record<string, string>;
+    /** An email about this document is still being sent. */
+    emailSending: boolean;
 }>();
 
 const { can } = usePermissions();
@@ -182,6 +194,65 @@ const items = computed(() => props.invoice.items ?? []);
 const payments = computed(() => props.invoice.payments ?? []);
 const deliveries = computed(() => props.invoice.email_deliveries ?? []);
 
+/**
+ * A send returns before the worker has done anything, and lands here. While
+ * one is in progress the page checks every few seconds and reloads the
+ * document once it settles, so the status and Email history change on their
+ * own.
+ */
+const sendOutcome = ref<'sent' | 'failed' | null>(null);
+let outcomeTimer: ReturnType<typeof setTimeout> | undefined;
+
+const { sending: emailSending, slow: emailSlow } = useEmailSendProgress({
+    invoiceId: () => props.invoice.id,
+    sending: () => props.emailSending,
+    reload: ['invoice', 'emailSending'],
+    // Said once, beside the status it changed. A success clears itself; a
+    // failure stays until the page is left, with its reason in Email history.
+    onSettled: () => {
+        const status = deliveries.value[0]?.status;
+        sendOutcome.value =
+            status === 'sent' || status === 'failed' ? status : null;
+
+        clearTimeout(outcomeTimer);
+
+        if (status === 'sent') {
+            outcomeTimer = setTimeout(() => (sendOutcome.value = null), 5000);
+        }
+    },
+});
+
+onBeforeUnmount(() => clearTimeout(outcomeTimer));
+
+/** Beside the status, and read out from a region that is always there. */
+const sendStatus = computed<{
+    text: string;
+    tone: string;
+    icon: Component;
+} | null>(() => {
+    if (emailSending.value) {
+        return {
+            text: emailSlow.value ? 'Still sending…' : 'Sending email…',
+            tone: 'text-muted-foreground',
+            icon: Loader2,
+        };
+    }
+
+    if (sendOutcome.value === 'sent') {
+        return { text: 'Email sent', tone: 'text-success', icon: Check };
+    }
+
+    if (sendOutcome.value === 'failed') {
+        return {
+            text: 'Email not sent. See Email history.',
+            tone: 'text-destructive',
+            icon: AlertTriangle,
+        };
+    }
+
+    return null;
+});
+
 const REMINDER_TYPES = [
     'invoice_reminder',
     'invoice_overdue',
@@ -297,6 +368,11 @@ function deliveryTone(delivery: EmailDelivery): {
     return { variant: 'muted', label: 'Sending…' };
 }
 
+/** Sent or failed: nothing more will happen to it. */
+function isSettled(delivery: EmailDelivery): boolean {
+    return delivery.status === 'sent' || delivery.status === 'failed';
+}
+
 function deliveryTime(delivery: EmailDelivery): string | null {
     return delivery.sent_at ?? delivery.failed_at ?? delivery.queued_at ?? null;
 }
@@ -354,6 +430,22 @@ function deletePayment() {
                         {{ invoice.invoice_number }}
                     </h1>
                     <StatusBadge :status="invoice.status" />
+                    <span
+                        v-if="sendStatus"
+                        class="inline-flex items-center gap-1.5 text-sm"
+                        :class="sendStatus.tone"
+                    >
+                        <component
+                            :is="sendStatus.icon"
+                            class="size-3.5"
+                            :class="{ 'animate-spin': emailSending }"
+                            aria-hidden="true"
+                        />
+                        {{ sendStatus.text }}
+                    </span>
+                    <p class="sr-only" aria-live="polite">
+                        {{ sendStatus?.text }}
+                    </p>
                     <!--
                         Overdue is derived rather than a status, so it is said
                         separately -- but in the summary strip, under the due
@@ -406,6 +498,7 @@ function deletePayment() {
                         :attachments="attachments"
                         :template-type="reminderTemplate"
                         :customer-reminder="customerReminder"
+                        :sending="emailSending"
                         open-from-url
                     />
                     <AiDraftButton
@@ -995,6 +1088,14 @@ function deletePayment() {
                                             deliveryTone(delivery).variant
                                         "
                                     >
+                                        <Loader2
+                                            v-if="
+                                                emailSending &&
+                                                !isSettled(delivery)
+                                            "
+                                            class="animate-spin"
+                                            aria-hidden="true"
+                                        />
                                         {{ deliveryTone(delivery).label }}
                                     </Badge>
                                 </li>

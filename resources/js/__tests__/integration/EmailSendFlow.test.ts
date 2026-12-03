@@ -248,7 +248,7 @@ describe('EmailSendFlow', () => {
         await sendBtn!.trigger('click');
         expect(mockPost).toHaveBeenCalledWith(
             '/invoices/5/send-email',
-            expect.objectContaining({ preserveScroll: true }),
+            expect.objectContaining({ preserveScroll: 'errors' }),
         );
     });
 

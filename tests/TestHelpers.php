@@ -354,3 +354,17 @@ if (! function_exists('structuredData')) {
         return $blocks;
     }
 }
+
+if (! function_exists('viewerOf')) {
+    /**
+     * A read-only member of the organization, signed in to it.
+     */
+    function viewerOf(Organization $organization): User
+    {
+        $viewer = User::factory()->create();
+        $organization->users()->attach($viewer, ['role' => 'viewer']);
+        $viewer->switchTeam($organization);
+
+        return $viewer;
+    }
+}

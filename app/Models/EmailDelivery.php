@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\EmailDeliveryStatus;
 use App\Enums\EmailTemplateType;
 use App\Models\Scopes\OrganizationScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class EmailDelivery extends Model
 {
     use HasFactory;
+
+    /**
+     * How long an unsettled delivery counts as still on its way. A send
+     * normally settles in seconds, or within a minute when the worker starts
+     * cold. Past it the row is left as it is, but pages stop waiting on it, so
+     * a job that never ran cannot keep Send disabled for long.
+     */
+    public const IN_PROGRESS_MINUTES = 2;
 
     protected $appends = ['template_label'];
 
@@ -68,6 +77,19 @@ class EmailDelivery extends Model
     protected function templateLabel(): Attribute
     {
         return Attribute::get(fn (): string => $this->template_type?->label() ?? 'Email');
+    }
+
+    /**
+     * Deliveries the worker may still be sending: not yet sent or failed, and
+     * queued recently enough to be waited on.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeInProgress(Builder $query): Builder
+    {
+        return $query->whereIn('status', EmailDeliveryStatus::unsettled())
+            ->where('queued_at', '>', now()->subMinutes(self::IN_PROGRESS_MINUTES));
     }
 
     public function markSending(int $attempt): void

@@ -89,6 +89,7 @@ function mountComponent(propsOverride = {}) {
             indianStates: {},
             tdsPresets: [],
             reminder: null,
+            emailSending: false,
             ...propsOverride,
         },
         global: {

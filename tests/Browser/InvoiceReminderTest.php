@@ -35,7 +35,7 @@ it('sends an overdue reminder from the list shortcut after review', function () 
         // Sending is synchronous in tests; skip rendering a PDF.
         ->click('label:has-text("CT-INV-0201.pdf")')
         ->click('[role="dialog"] button:has-text("Send")')
-        ->waitForText('Invoice queued for sending.')
+        ->waitForText('Sending the invoice.')
         ->assertSee('Overdue Notice')
         ->assertSee('Last reminder')
         ->assertNoJavaScriptErrors();

@@ -590,6 +590,27 @@ describe('Invoice/InvoiceForm', () => {
             expect(wrapper.text()).toContain('Save');
         });
 
+        // A second send while the first is still on its way would reach the
+        // customer twice, and the button looked idle while it was.
+        it('holds Save & Send, spinning, while an email is still being sent', () => {
+            const wrapper = mountComponent({
+                mode: 'edit',
+                invoice: editInvoice,
+                emailSending: true,
+            });
+            const button = wrapper
+                .findAll('button')
+                .find((b) => b.text() === 'Sending…');
+
+            expect(button).toBeDefined();
+            expect(button!.attributes('disabled')).toBeDefined();
+            expect(button!.attributes('aria-busy')).toBe('true');
+            // Saving other edits stays open.
+            expect(
+                wrapper.get('button[type="submit"]').attributes('disabled'),
+            ).toBeUndefined();
+        });
+
         // View public and Download PDF used to sit in a bare row above the
         // first card, inside this component. They open the document rather
         // than changing it, so they moved to the page header; Edit.vue owns
