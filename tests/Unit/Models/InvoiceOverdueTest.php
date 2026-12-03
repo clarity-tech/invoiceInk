@@ -78,3 +78,66 @@ it('still counts a partially paid document as overdue', function () {
     expect($invoice->isOverdue())->toBeTrue()
         ->and($invoice->daysOverdue())->toBe(10);
 });
+
+/*
+ * `due_at` holds midnight UTC of the due date. Compared with the current
+ * instant, that made a document overdue from 00:00 UTC -- 05:30 in India -- on
+ * the day it fell due. 02:00 UTC is inside that window.
+ */
+it('is due today, not overdue, on its due date', function (string $now) {
+    $this->travelTo($now);
+
+    $invoice = new Invoice([
+        'status' => InvoiceStatus::SENT,
+        'due_at' => '2026-12-04',
+    ]);
+
+    expect($invoice->isOverdue())->toBeFalse()
+        ->and($invoice->daysOverdue())->toBeNull()
+        ->and($invoice->isDueToday())->toBeTrue();
+})->with([
+    'the first second of the day' => '2026-12-04 00:00:00',
+    'before 05:30 in India' => '2026-12-04 02:00:00',
+    'the last second of the day' => '2026-12-04 23:59:59',
+]);
+
+it('is overdue by one day from the start of the day after', function (string $now) {
+    $this->travelTo($now);
+
+    $invoice = new Invoice([
+        'status' => InvoiceStatus::SENT,
+        'due_at' => '2026-12-04',
+    ]);
+
+    expect($invoice->isOverdue())->toBeTrue()
+        ->and($invoice->daysOverdue())->toBe(1)
+        ->and($invoice->isDueToday())->toBeFalse();
+})->with([
+    'just after midnight' => '2026-12-05 00:00:01',
+    'before 05:30 in India' => '2026-12-05 02:00:00',
+    'late in the day' => '2026-12-05 23:00:00',
+]);
+
+it('is neither due today nor overdue before the due date', function () {
+    $this->travelTo('2026-12-03 23:59:59');
+
+    $invoice = new Invoice([
+        'status' => InvoiceStatus::SENT,
+        'due_at' => '2026-12-04',
+    ]);
+
+    expect($invoice->isOverdue())->toBeFalse()
+        ->and($invoice->isDueToday())->toBeFalse();
+});
+
+it('is never due today once paid or void', function (InvoiceStatus $status) {
+    $this->travelTo('2026-12-04 02:00:00');
+
+    $invoice = new Invoice([
+        'status' => $status,
+        'due_at' => '2026-12-04',
+    ]);
+
+    expect($invoice->isDueToday())->toBeFalse()
+        ->and($invoice->isOverdue())->toBeFalse();
+})->with([InvoiceStatus::PAID, InvoiceStatus::VOID]);

@@ -29,11 +29,6 @@ class TemplateVariableResolver
 
         $orgEmail = $invoice->organization?->emails?->first()['email'] ?? '';
 
-        $daysOverdue = 0;
-        if ($invoice->due_at && $invoice->due_at->isPast()) {
-            $daysOverdue = (int) $invoice->due_at->diffInDays(now());
-        }
-
         return [
             '{{customer_name}}' => e($invoice->customer?->name ?? 'Customer'),
             '{{invoice_number}}' => e($invoice->invoice_number ?? ''),
@@ -47,7 +42,8 @@ class TemplateVariableResolver
             '{{organization_name}}' => e($invoice->organization?->company_name ?? $invoice->organization?->name ?? ''),
             '{{organization_email}}' => e($orgEmail),
             '{{view_url}}' => e($invoice->shareUrl()),
-            '{{days_overdue}}' => (string) $daysOverdue,
+            // The count the app shows, so an overdue notice never says "0 days".
+            '{{days_overdue}}' => (string) ($invoice->daysOverdue() ?? 0),
             '{{status}}' => e(ucfirst($invoice->status?->value ?? 'draft')),
         ];
     }

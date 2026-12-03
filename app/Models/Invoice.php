@@ -241,12 +241,16 @@ class Invoice extends Model implements HasMedia
         return $query->where('status', InvoiceStatus::PAID);
     }
 
-    /** @param Builder<Invoice> $query */
+    /**
+     * The query form of isOverdue(): still owed, and due before today.
+     *
+     * @param  Builder<Invoice>  $query
+     */
     public function scopeOverdue(Builder $query): Builder
     {
         return $query->where('status', '!=', InvoiceStatus::PAID)
             ->where('status', '!=', InvoiceStatus::VOID)
-            ->where('due_at', '<', now());
+            ->where('due_at', '<', today());
     }
 
     /** @param Builder<Invoice> $query */
@@ -379,24 +383,42 @@ class Invoice extends Model implements HasMedia
     }
 
     /**
-     * Whether the document is past its due date and still owed.
+     * Whether the due date has passed and the document is still owed.
+     *
+     * Overdue starts the day after the due date, not on it. `due_at` holds
+     * midnight UTC of the due date, so comparing it with the current instant
+     * (`isPast()`) made a document overdue from 00:00 UTC -- 05:30 in India --
+     * on the very day it fell due. Comparing with the start of today counts
+     * whole days instead, and gives the same answer for any time of day stored.
      *
      * Mirrors scopeOverdue() deliberately: the list needs this per row, and
-     * the dashboard needs it as a query, so the rule is written twice. Keeping
-     * them side by side is the point -- if one changes the other must follow.
+     * the dashboard needs it as a query, so the rule is written twice. Both use
+     * the same `due_at < today()` comparison -- if one changes the other must
+     * follow.
      */
     public function isOverdue(): bool
     {
         return $this->due_at !== null
             && ! in_array($this->status, [InvoiceStatus::PAID, InvoiceStatus::VOID], true)
-            && $this->due_at->isPast();
+            && $this->due_at->lt(today());
     }
 
     /**
-     * Whole days since the due date passed, or null when not overdue.
-     *
-     * Measured between day boundaries, so a document due yesterday reads as
-     * one day late rather than some fraction of a day depending on the hour.
+     * Whether today is the due date of a document still owed: the last day
+     * before it becomes overdue. The pages say "Due today" then, in place of
+     * the overdue notice they used to show from 05:30 in India.
+     */
+    public function isDueToday(): bool
+    {
+        return $this->due_at !== null
+            && ! in_array($this->status, [InvoiceStatus::PAID, InvoiceStatus::VOID], true)
+            && $this->due_at->isToday();
+    }
+
+    /**
+     * Whole days since the due date passed, or null when not overdue. Never
+     * zero: a document due today is not overdue, and one due yesterday is one
+     * day late whatever the hour.
      */
     public function daysOverdue(): ?int
     {
@@ -404,7 +426,7 @@ class Invoice extends Model implements HasMedia
             return null;
         }
 
-        return (int) $this->due_at->startOfDay()->diffInDays(now()->startOfDay());
+        return (int) $this->due_at->copy()->startOfDay()->diffInDays(today());
     }
 
     /**

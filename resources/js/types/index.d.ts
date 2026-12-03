@@ -158,6 +158,8 @@ export interface Invoice {
     /** Derived for the list; see InvoiceController::index(). */
     is_overdue?: boolean;
     days_overdue?: number | null;
+    /** Due today and still owed: not overdue until tomorrow. */
+    is_due_today?: boolean;
     /** Sent, still owed, and an invoice; see Invoice::canBeReminded(). */
     can_remind?: boolean;
     formatted_remaining_balance?: string;
@@ -179,6 +181,7 @@ export interface CustomerReminderInvoice {
     remaining_balance: number;
     due_at: string | null;
     days_overdue: number | null;
+    is_due_today: boolean;
 }
 
 /** What the combined reminder dialog opens with. */
