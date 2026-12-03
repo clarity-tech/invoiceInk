@@ -360,15 +360,12 @@ describe('Invoices/Index', () => {
         });
 
         expect(wrapper.text()).toContain('ACME Corp');
-        // No stray empty element where the subject would sit. Matched on the
-        // width constraint, which is unique to the subject line -- the plain
-        // `text-xs text-gray-400` this used to look for is shared with other
-        // secondary text in the row, so it reported a collision as a failure.
-        expect(wrapper.html()).not.toContain('mt-0.5 max-w-[220px]');
+        // No stray empty element where the subject would sit.
+        expect(wrapper.find('[data-slot="subject"]').exists()).toBe(false);
     });
 
-    it('constrains the subject to the same width as the customer name', () => {
-        // This is the real guard. Verified by removing the classes and watching
+    it('keeps the subject to one line', () => {
+        // This is the real guard. Verified by removing the class and watching
         // it fail; InvoiceListLayoutTest does NOT catch it, because an
         // unconstrained subject wraps onto more lines rather than overflowing.
         const inv = makeInvoice({
@@ -384,7 +381,6 @@ describe('Invoices/Index', () => {
             .find((d) => d.text().startsWith('AAAA'))!;
 
         expect(subjectEl.classes()).toContain('truncate');
-        expect(subjectEl.classes()).toContain('max-w-[220px]');
     });
 
     it('shows empty state when no invoices', () => {
@@ -526,12 +522,14 @@ describe('Invoices/Index', () => {
         });
     });
 
-    it('renders type badge for invoice', () => {
+    // Scoped to the table: the page's "Invoices" and "Estimates" tabs would
+    // satisfy a page-wide match on their own.
+    it('leaves the type badge off an invoice, whose number already says so', () => {
         const inv = makeInvoice({ type: 'invoice' });
         const wrapper = mountComponent({
             invoices: makePaginatedInvoices([inv]),
         });
-        expect(wrapper.text()).toContain('Invoice');
+        expect(wrapper.find('tbody').text()).not.toContain('Invoice');
     });
 
     it('renders type badge for estimate', () => {
@@ -539,7 +537,7 @@ describe('Invoices/Index', () => {
         const wrapper = mountComponent({
             invoices: makePaginatedInvoices([inv]),
         });
-        expect(wrapper.text()).toContain('Estimate');
+        expect(wrapper.find('tbody').text()).toContain('Estimate');
     });
 
     // Convert, Edit, Delete and the public View all act on one document, so

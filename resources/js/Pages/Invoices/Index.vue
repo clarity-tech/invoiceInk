@@ -308,25 +308,32 @@ const tabs: { key: Tab; label: string }[] = [
                                     Outside the link, not inside it: the link's
                                     aria-label already names the type, and a
                                     badge swallowed by it would be read twice.
+
+                                    Estimates only. Invoices are most of the
+                                    list and their INV number already says
+                                    what they are, so an "Invoice" pill on
+                                    every row was noise; the exception is
+                                    what is worth marking.
                                 -->
-                                <div class="mt-1">
-                                    <Badge
-                                        :variant="
-                                            invoice.type === 'invoice'
-                                                ? 'brandSoft'
-                                                : 'infoSoft'
-                                        "
-                                    >
-                                        {{
-                                            invoice.type === 'invoice'
-                                                ? 'Invoice'
-                                                : 'Estimate'
-                                        }}
-                                    </Badge>
+                                <div
+                                    v-if="invoice.type === 'estimate'"
+                                    class="mt-1"
+                                >
+                                    <Badge variant="infoSoft">Estimate</Badge>
                                 </div>
                             </td>
+                            <!--
+                                The one column that takes the table's spare
+                                width (md:w-full), with md:max-w-0 so its text
+                                wraps or truncates inside that width instead of
+                                stretching the table. Every other column is
+                                nowrap and sized to its content, so the room
+                                they do not need goes to the names, which were
+                                cut at 220px while the date column sat half
+                                empty.
+                            -->
                             <td
-                                class="col-start-1 row-start-2 min-w-0 text-sm text-muted-foreground md:px-4 md:py-4"
+                                class="col-start-1 row-start-2 min-w-0 text-sm text-muted-foreground md:w-full md:max-w-0 md:min-w-48 md:px-4 md:py-4"
                             >
                                 <!--
                                     The second way into the document, and the
@@ -339,24 +346,28 @@ const tabs: { key: Tab; label: string }[] = [
                                 -->
                                 <Link
                                     :href="`/invoices/${invoice.id}`"
-                                    class="block hover:text-primary-soft-foreground"
+                                    class="group/customer block"
                                 >
+                                    <!-- Who the document is for is what a row
+                                         is scanned by, so the name is the
+                                         primary text and may take two lines
+                                         before it is cut; the full name stays
+                                         on `title`. -->
                                     <div
-                                        class="max-w-[220px] truncate"
+                                        class="line-clamp-2 text-foreground group-hover/customer:text-primary-soft-foreground"
                                         :title="invoice.customer?.name ?? 'N/A'"
                                     >
                                         {{ invoice.customer?.name ?? 'N/A' }}
                                     </div>
-                                    <!-- Truncated to one line at the same width
-                                         as the name above. Unconstrained it
-                                         would wrap rather than overflow, so this
-                                         is about keeping rows a predictable
-                                         height, not about horizontal overflow.
-                                         Full text stays on `title` for hover and
+                                    <!-- Secondary, and one line: a subject can
+                                         run to a paragraph, and the row should
+                                         stay a predictable height. Full text
+                                         stays on `title` for hover and
                                          assistive tech. -->
                                     <div
                                         v-if="invoice.subject"
-                                        class="mt-0.5 max-w-[220px] truncate text-xs text-faint-foreground"
+                                        data-slot="subject"
+                                        class="mt-0.5 truncate text-xs text-muted-foreground"
                                         :title="invoice.subject"
                                     >
                                         {{ invoice.subject }}
