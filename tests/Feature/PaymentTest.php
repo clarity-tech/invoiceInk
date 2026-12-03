@@ -112,6 +112,106 @@ test('can delete a payment and updates invoice status', function () {
         ->and($invoice->status)->toBe(InvoiceStatus::SENT);
 });
 
+// --- Which documents take payments ---
+//
+// One rule, in PaymentService, for the endpoints and for the buttons: an
+// invoice takes payments unless it is void, and an estimate never does. A
+// draft does -- a payment means it reached the customer, however it got
+// there -- and the payment moves it to Partially Paid or Paid.
+
+test('a void invoice refuses a payment and stays void', function () {
+    $user = User::factory()->withPersonalTeam()->create();
+    $org = createOrganizationWithLocation([], [], $user);
+    $invoice = createInvoiceWithItems(['status' => 'void', 'total' => 100000], null, $org);
+
+    $this->actingAs($user)
+        ->post("/invoices/{$invoice->id}/payments", [
+            'amount' => 100000,
+            'payment_date' => '2026-03-27',
+        ])
+        ->assertSessionHasErrors(['amount' => 'Cannot record payment on a Void invoice.']);
+
+    expect(Payment::count())->toBe(0)
+        ->and($invoice->fresh())
+        ->status->toBe(InvoiceStatus::VOID)
+        ->amount_paid->toBe(0);
+});
+
+test('an estimate refuses a payment', function () {
+    $user = User::factory()->withPersonalTeam()->create();
+    $org = createOrganizationWithLocation([], [], $user);
+    $estimate = createInvoiceWithItems(['type' => 'estimate', 'status' => 'sent', 'total' => 100000], null, $org);
+
+    $this->actingAs($user)
+        ->post("/invoices/{$estimate->id}/payments", [
+            'amount' => 100000,
+            'payment_date' => '2026-03-27',
+        ])
+        ->assertSessionHasErrors(['amount' => 'Payments can only be recorded on invoices, not estimates.']);
+
+    expect(Payment::count())->toBe(0)
+        ->and($estimate->fresh()->status)->toBe(InvoiceStatus::SENT);
+});
+
+test('a payment on a draft invoice moves it out of draft', function () {
+    $user = User::factory()->withPersonalTeam()->create();
+    $org = createOrganizationWithLocation([], [], $user);
+    $invoice = createInvoiceWithItems(['status' => 'draft', 'total' => 100000], null, $org);
+
+    $this->actingAs($user)
+        ->post("/invoices/{$invoice->id}/payments", [
+            'amount' => 40000,
+            'payment_date' => '2026-03-27',
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect(Payment::count())->toBe(1)
+        ->and($invoice->fresh())
+        ->status->toBe(InvoiceStatus::PARTIALLY_PAID)
+        ->amount_paid->toBe(40000);
+});
+
+/*
+ * A payment recorded before the invoice was voided can still be removed, as a
+ * correction. Recalculating used to send the invoice back to Sent.
+ */
+test('deleting a payment from a void invoice keeps it void', function () {
+    $user = User::factory()->withPersonalTeam()->create();
+    $org = createOrganizationWithLocation([], [], $user);
+    $invoice = createInvoiceWithItems(['status' => 'void', 'total' => 100000, 'amount_paid' => 100000], null, $org);
+    $payment = $invoice->payments()->create(['amount' => 100000, 'currency' => $invoice->currency, 'payment_date' => '2026-03-20']);
+
+    $this->actingAs($user)
+        ->delete("/invoices/{$invoice->id}/payments/{$payment->id}")
+        ->assertRedirect();
+
+    expect(Payment::count())->toBe(0)
+        ->and($invoice->fresh())
+        ->status->toBe(InvoiceStatus::VOID)
+        ->amount_paid->toBe(0);
+});
+
+test('the document pages say whether a payment can be recorded', function (array $attributes, bool $expected) {
+    $user = User::factory()->withPersonalTeam()->create();
+    $org = createOrganizationWithLocation([], [], $user);
+    $document = createInvoiceWithItems($attributes, null, $org);
+
+    $this->actingAs($user)
+        ->get("/invoices/{$document->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('acceptsPayments', $expected));
+
+    $this->actingAs($user)
+        ->get("/invoices/{$document->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('acceptsPayments', $expected));
+})->with([
+    'sent invoice' => [['status' => 'sent'], true],
+    'draft invoice' => [['status' => 'draft'], true],
+    'void invoice' => [['status' => 'void'], false],
+    'estimate' => [['type' => 'estimate', 'status' => 'sent'], false],
+]);
+
 // --- Validation ---
 
 test('payment requires amount and date', function () {

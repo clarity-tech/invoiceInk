@@ -2,28 +2,26 @@
 
 namespace App\Services;
 
-use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
 use App\Models\Payment;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
+/**
+ * Recording and deleting payments, for InvoiceController and anything else.
+ *
+ * Which documents take a payment is Invoice::acceptsPayments(); the status a
+ * payment leaves behind is Invoice::recalculatePaymentStatus(). This class
+ * applies both, so there is one rule rather than one per caller.
+ */
 class PaymentService
 {
-    /**
-     * Statuses that cannot accept payments.
-     */
-    private const UNPAYABLE_STATUSES = [
-        InvoiceStatus::VOID,
-        InvoiceStatus::DRAFT,
-    ];
-
     /**
      * @param  array{amount: int, tds_amount?: int, tds_section?: string, payment_date: string, payment_method?: string, reference?: string, notes?: string}  $data
      */
     public function recordPayment(Invoice $invoice, array $data): Payment
     {
-        $this->validatePayable($invoice);
+        $this->assertPayable($invoice);
         $this->validateAmount($data['amount'], $data['tds_amount'] ?? 0);
 
         return DB::transaction(function () use ($invoice, $data) {
@@ -56,37 +54,23 @@ class PaymentService
 
     public function updateInvoicePaymentStatus(Invoice $invoice): void
     {
-        $totalPaid = $invoice->settledByPayments();
-        $invoice->amount_paid = $totalPaid;
+        $invoice->recalculatePaymentStatus();
+    }
 
-        // Don't modify status of voided invoices
-        if ($invoice->status === InvoiceStatus::VOID) {
-            $invoice->save();
-
+    /**
+     * Refuse a payment on a document that cannot take one, saying why.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function assertPayable(Invoice $invoice): void
+    {
+        if ($invoice->acceptsPayments()) {
             return;
         }
 
-        if ($totalPaid >= $invoice->total) {
-            $invoice->status = InvoiceStatus::PAID;
-        } elseif ($totalPaid > 0) {
-            $invoice->status = InvoiceStatus::PARTIALLY_PAID;
-        } elseif ($totalPaid === 0 && in_array($invoice->status, [InvoiceStatus::PAID, InvoiceStatus::PARTIALLY_PAID])) {
-            // Revert to SENT when all payments are removed
-            $invoice->status = InvoiceStatus::SENT;
-        }
-
-        $invoice->save();
-    }
-
-    private function validatePayable(Invoice $invoice): void
-    {
-        if ($invoice->type !== 'invoice') {
-            throw new InvalidArgumentException('Payments can only be recorded on invoices, not estimates.');
-        }
-
-        if (in_array($invoice->status, self::UNPAYABLE_STATUSES)) {
-            throw new InvalidArgumentException("Cannot record payment on a {$invoice->status->label()} invoice.");
-        }
+        throw new InvalidArgumentException($invoice->isEstimate()
+            ? 'Payments can only be recorded on invoices, not estimates.'
+            : "Cannot record payment on a {$invoice->status->label()} invoice.");
     }
 
     /**

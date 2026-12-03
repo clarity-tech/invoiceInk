@@ -376,6 +376,34 @@ it('records a payment from the detail page and shows it without leaving', functi
     expect($invoice->fresh()->amount_paid)->toBe(11800);
 });
 
+/*
+ * A void invoice keeps its payment history but takes no new payments. The
+ * button used to show anyway, and the payment it recorded turned the invoice
+ * back into Paid.
+ */
+it('offers no payment on a void invoice', function () {
+    $user = User::factory()->withPersonalTeam()->create([
+        'email' => 'void-invoice@example.test',
+    ]);
+
+    $org = createOrganizationWithLocation(['name' => 'Acme Labs'], [], $user);
+    $customer = createCustomerWithLocation(['name' => 'Northwind Traders'], [], $org);
+
+    $invoice = createInvoiceWithItems([
+        'invoice_number' => 'AL-INV-VOID',
+        'status' => 'void',
+        'amount_paid' => 0,
+    ], null, $org, $customer);
+
+    $this->actingAs($user);
+
+    visit("/invoices/{$invoice->id}")
+        ->assertNoJavaScriptErrors()
+        ->assertSee('AL-INV-VOID')
+        ->assertSee('Void')
+        ->assertDontSee('Record payment');
+});
+
 it('does not push the page sideways on a phone', function () {
     $user = User::factory()->withPersonalTeam()->create([
         'email' => 'detail-mobile@example.test',

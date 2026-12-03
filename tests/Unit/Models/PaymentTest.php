@@ -243,15 +243,19 @@ describe('PaymentService', function () {
         ]))->toThrow(InvalidArgumentException::class, 'Void');
     });
 
-    it('rejects payment on draft invoice', function () {
+    // A payment means the draft reached the customer, however it got there,
+    // so it is recorded and the draft moves on rather than being refused.
+    it('records a payment on a draft invoice and moves it out of draft', function () {
         $this->invoice->update(['status' => InvoiceStatus::DRAFT]);
 
         $service = new PaymentService;
 
-        expect(fn () => $service->recordPayment($this->invoice->fresh(), [
+        $service->recordPayment($this->invoice->fresh(), [
             'amount' => 10000,
             'payment_date' => '2026-03-17',
-        ]))->toThrow(InvalidArgumentException::class, 'Draft');
+        ]);
+
+        expect($this->invoice->fresh()->status)->toBe(InvoiceStatus::PARTIALLY_PAID);
     });
 
     it('rejects payment on estimates', function () {

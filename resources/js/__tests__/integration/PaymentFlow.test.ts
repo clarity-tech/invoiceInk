@@ -134,6 +134,7 @@ function mountEdit(invoiceOverrides = {}, propsOverride = {}) {
             },
             indianStates: {},
             tdsPresets: [],
+            acceptsPayments: true,
             reminder: null,
             emailSending: false,
             ...propsOverride,
