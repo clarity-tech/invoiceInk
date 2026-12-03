@@ -174,13 +174,12 @@ it('gives the type badge a colour no status uses', function () {
     }
     JS);
 
-    expect($colours)->toHaveKeys(['Invoice', 'Estimate', 'Paid', 'Sent']);
+    // Only estimates carry a type badge; an invoice's INV number says what it
+    // is, so there is no "Invoice" pill to compare.
+    expect($colours)->toHaveKeys(['Estimate', 'Paid', 'Sent'])
+        ->not->toHaveKey('Invoice');
 
-    $statuses = collect($colours)->except(['Invoice', 'Estimate']);
+    $statuses = collect($colours)->except(['Estimate']);
 
     expect($statuses)->not->toContain($colours['Estimate']);
-    // Invoice is deliberately the brand tint and "Sent" shares it: both mean
-    // "the ordinary case" and the pair has never been reported as confusing.
-    // Pinned so the overlap stays a decision rather than an accident.
-    expect($colours['Invoice'])->toBe($colours['Sent']);
 });
