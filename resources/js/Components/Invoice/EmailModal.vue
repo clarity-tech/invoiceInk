@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useForm, usePage } from '@inertiajs/vue3';
+import { useForm, useHttp, usePage } from '@inertiajs/vue3';
 import {
     BellRing,
     ExternalLink,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-vue-next';
 import { ref, computed, watch } from 'vue';
 import AiEmailWriter from './AiEmailWriter.vue';
+import { store as warmUpEmailWorker } from '@/actions/App/Http/Controllers/EmailWorkerWarmUpController';
 import AttachmentDropzone from './AttachmentDropzone.vue';
 import EmailRecipientInput from './EmailRecipientInput.vue';
 import TipTapEditor from '@/Components/TipTapEditor.vue';
@@ -162,11 +163,29 @@ async function loadTemplate(templateType: string) {
     }
 }
 
+/**
+ * Wakes the queue worker while the email is being written, so the send finds
+ * it running. Fire and forget: the server dedupes across everyone, and if this
+ * fails the send simply starts it as before.
+ */
+const warmUp = useHttp({});
+
+function warmUpWorker() {
+    warmUp
+        .post(warmUpEmailWorker.url(props.invoice.id), {
+            onHttpException: () => false,
+            onNetworkError: () => false,
+        })
+        .catch(() => {});
+}
+
 // Initialize form when modal opens
 watch(
     () => props.show,
     (isOpen) => {
         if (isOpen) {
+            warmUpWorker();
+
             const docType =
                 props.invoice.type === 'estimate' ? 'estimate' : 'invoice';
             selectedTemplateType.value =

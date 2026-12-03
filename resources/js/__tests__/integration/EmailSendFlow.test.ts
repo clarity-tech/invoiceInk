@@ -2,14 +2,16 @@ import { mount } from '@vue/test-utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeInvoice, makeCustomer, makeContact } from '../helpers';
 
-const { mockPost, mockClearErrors } = vi.hoisted(() => ({
+const { mockPost, mockWarmUp, mockClearErrors } = vi.hoisted(() => ({
     mockPost: vi.fn(),
+    mockWarmUp: vi.fn(() => Promise.resolve()),
     mockClearErrors: vi.fn(),
 }));
 
 vi.mock('@inertiajs/vue3', () => {
     const { reactive } = require('vue');
     return {
+        useHttp: () => ({ post: mockWarmUp }),
         useForm: (initial: Record<string, unknown>) => {
             // Reactive so v-model bindings on the recipient fields re-render when
             // a chip is added/removed, mirroring the real useForm.

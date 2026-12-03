@@ -2,8 +2,9 @@ import { mount } from '@vue/test-utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeInvoice, makeCustomer, makeContact } from '../../helpers';
 
-const { mockPost, mockClearErrors, team } = vi.hoisted(() => ({
+const { mockPost, mockWarmUp, mockClearErrors, team } = vi.hoisted(() => ({
     mockPost: vi.fn(),
+    mockWarmUp: vi.fn(() => Promise.resolve()),
     mockClearErrors: vi.fn(),
     team: { ai: false },
 }));
@@ -11,6 +12,7 @@ const { mockPost, mockClearErrors, team } = vi.hoisted(() => ({
 vi.mock('@inertiajs/vue3', () => {
     const { reactive } = require('vue');
     return {
+        useHttp: () => ({ post: mockWarmUp }),
         useForm: (initial: Record<string, unknown>) => {
             // Reactive so computed props (e.g. included attachments) update when
             // the component mutates a field, mirroring the real useForm.
@@ -200,6 +202,25 @@ describe('Invoice/EmailModal', () => {
             '/invoices/5/send-email',
             expect.objectContaining({ preserveScroll: 'errors' }),
         );
+    });
+
+    it('wakes the queue worker as it opens, so the send finds it running', () => {
+        mockWarmUp.mockClear();
+
+        mountComponent();
+
+        expect(mockWarmUp).toHaveBeenCalledWith(
+            '/invoices/5/email-warm-up',
+            expect.any(Object),
+        );
+    });
+
+    it('does not wake the worker while it stays closed', () => {
+        mockWarmUp.mockClear();
+
+        mountComponent({ show: false });
+
+        expect(mockWarmUp).not.toHaveBeenCalled();
     });
 
     it('shows To label', () => {

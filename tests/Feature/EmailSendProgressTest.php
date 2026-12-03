@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\EmailDeliveryStatus;
+use App\Http\Controllers\EmailWorkerWarmUpController;
+use App\Jobs\WarmUpEmailWorker;
 use App\Models\EmailDelivery;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\Queue;
@@ -9,8 +11,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 /**
  * A send is queued, so the request that starts it returns before anything has
  * gone out. These cover what the pages follow it with: where the send lands,
- * how long a delivery counts as still on its way, and the check the pages
- * repeat.
+ * how long a delivery counts as still on its way, the check the pages repeat,
+ * and waking the worker early.
  */
 function invoiceWithDelivery(array $delivery = []): Invoice
 {
@@ -99,3 +101,32 @@ test("another organization's send status is not found", function () {
         ->assertNotFound();
 });
 
+test('opening the email dialog wakes the worker once for everyone', function () {
+    Queue::fake();
+
+    $invoice = invoiceWithDelivery();
+
+    $this->post(route('invoices.email-warm-up', $invoice))->assertNoContent();
+    $this->post(route('invoices.email-warm-up', $invoice))->assertNoContent();
+
+    Queue::assertPushed(WarmUpEmailWorker::class, 1);
+
+    // Once the window passes, the next dialog wakes it again.
+    $this->travel(EmailWorkerWarmUpController::SECONDS + 1)->seconds();
+
+    $this->post(route('invoices.email-warm-up', $invoice))->assertNoContent();
+
+    Queue::assertPushed(WarmUpEmailWorker::class, 2);
+});
+
+test('only someone who can send may wake the worker', function () {
+    Queue::fake();
+
+    $invoice = invoiceWithDelivery();
+
+    $this->actingAs(viewerOf($invoice->organization))
+        ->post(route('invoices.email-warm-up', $invoice))
+        ->assertForbidden();
+
+    Queue::assertNothingPushed();
+});
