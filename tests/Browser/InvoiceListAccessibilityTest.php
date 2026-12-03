@@ -168,7 +168,7 @@ it('exposes filter state and labels the status control', function () {
 
     $state = $page->script(<<<'JS'
     function () {
-        const tabs = Array.from(document.querySelectorAll('[role="group"] button'));
+        const tabs = Array.from(document.querySelectorAll('[role="group"][aria-label="Filter by document type"] button'));
         const select = document.querySelector('#status-filter');
         const label = select ? document.querySelector('label[for="status-filter"]') : null;
 
