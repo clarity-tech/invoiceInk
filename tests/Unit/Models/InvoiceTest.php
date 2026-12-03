@@ -666,3 +666,16 @@ test('placeOfSupplyLabel is null for an overseas customer', function () {
 
     expect($invoice->placeOfSupplyLabel())->toBeNull();
 });
+
+test('names an unusual payment term in days, singular for one', function (int $days, string $expected) {
+    $invoice = new Invoice([
+        'issued_at' => '2026-12-01',
+        'due_at' => Carbon::parse('2026-12-01')->addDays($days),
+    ]);
+
+    expect($invoice->paymentTermsLabel())->toBe($expected);
+})->with([
+    'one day' => [1, 'Due in 1 day'],
+    'ten days' => [10, 'Due in 10 days'],
+    'a preset' => [30, 'Net 30'],
+]);

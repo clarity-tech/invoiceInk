@@ -41,7 +41,7 @@ class EmailDraftWriter
             $isInvoice ? 'Balance due: '.$invoice->formatted_remaining_balance : null,
             $invoice->issued_at ? 'Issued: '.$invoice->issued_at->format('j M Y') : null,
             $invoice->due_at ? ($isInvoice ? 'Due: ' : 'Valid until: ').$invoice->due_at->format('j M Y') : null,
-            $invoice->daysOverdue() ? "Overdue by {$invoice->daysOverdue()} days" : null,
+            $invoice->daysOverdue() ? "Overdue by {$invoice->daysOverdue()} ".Str::plural('day', $invoice->daysOverdue()) : null,
             $earlier->isNotEmpty()
                 ? "Emails already sent about this {$document}: {$earlier->count()}, the last on ".$earlier->max('sent_at')->format('j M Y')
                 : null,
@@ -63,7 +63,7 @@ class EmailDraftWriter
 
         $lines = $invoices->sortBy('due_at')->map(fn (Invoice $invoice): string => "{$invoice->invoice_number}: balance {$invoice->formatted_remaining_balance}"
             .($invoice->due_at ? ', due '.$invoice->due_at->format('j M Y') : '')
-            .($invoice->daysOverdue() ? ", overdue by {$invoice->daysOverdue()} days" : ''));
+            .($invoice->daysOverdue() ? ", overdue by {$invoice->daysOverdue()} ".Str::plural('day', $invoice->daysOverdue()) : ''));
 
         $totals = $invoices
             ->groupBy(fn (Invoice $invoice): string => $invoice->currency->value)

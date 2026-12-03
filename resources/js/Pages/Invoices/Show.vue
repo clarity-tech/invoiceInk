@@ -1114,7 +1114,9 @@ function deletePayment() {
                             -->
                             <p class="mt-4 text-xs text-muted-foreground">
                                 Links in these emails work for
-                                {{ shareLinkDays }} days after sending.
+                                {{ shareLinkDays }}
+                                {{ shareLinkDays === 1 ? 'day' : 'days' }} after
+                                sending.
                             </p>
                         </CardContent>
                     </Card>

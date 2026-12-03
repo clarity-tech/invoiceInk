@@ -275,3 +275,21 @@ it('offers a combined reminder on an invoice only when the customer owes on othe
         ->get("/invoices/{$invoice->id}")
         ->assertInertia(fn ($page) => $page->has('customerReminder.invoices', 2)->etc());
 });
+
+it('counts one day overdue as a day, not as days', function () {
+    Mail::fake();
+    [$organization, $customer] = customerWithOrganization();
+    $oneDay = owedInvoice($organization, $customer, ['invoice_number' => 'REM-ONE-DAY', 'due_at' => now()->subDay()]);
+    $fiveDays = owedInvoice($organization, $customer, ['invoice_number' => 'REM-FIVE-DAYS', 'due_at' => now()->subDays(5)]);
+
+    postCustomerReminder($organization->owner, $customer, [$oneDay->id, $fiveDays->id])
+        ->assertSessionHasNoErrors();
+
+    Mail::assertSent(CustomerReminderMail::class, function (CustomerReminderMail $mail) {
+        expect($mail->renderHtml())
+            ->toContain('1 day overdue', '5 days overdue')
+            ->not->toContain('1 days overdue');
+
+        return true;
+    });
+});

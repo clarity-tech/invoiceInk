@@ -6,6 +6,7 @@ use Akaunting\Money\Currency;
 use Akaunting\Money\Money;
 use App\Models\Customer;
 use App\Models\Invoice;
+use Illuminate\Support\Str;
 
 /**
  * Resolves template variables from an Invoice model.
@@ -71,9 +72,21 @@ class TemplateVariableResolver
 
     /**
      * Replace all {{variables}} in a string with resolved values.
+     *
+     * Templates write the overdue count followed by its unit, as
+     * "{{days_overdue}} days". The built-in overdue template does, and so do
+     * the copies organizations saved from it, so an invoice one day late read
+     * "1 days". That phrase is written out first, as "1 day" or "N days"; a
+     * bare {{days_overdue}} is still just the number.
      */
     public static function render(string $template, array $variables): string
     {
+        $days = $variables['{{days_overdue}}'] ?? null;
+
+        if (is_numeric($days)) {
+            $template = str_replace('{{days_overdue}} days', $days.' '.Str::plural('day', (int) $days), $template);
+        }
+
         return str_replace(array_keys($variables), array_values($variables), $template);
     }
 }

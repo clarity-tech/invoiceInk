@@ -139,3 +139,14 @@ it('shares that AI is available with every page', function () {
     test()->actingAs($invoice->organization->owner)->get('/dashboard')
         ->assertInertia(fn (Assert $page) => $page->where('auth.currentTeam.ai', true));
 });
+
+it('tells the writer one day overdue rather than one days', function () {
+    $invoice = emailDraftInvoice();
+    $invoice->update(['due_at' => '2026-10-15']);
+    EmailWriter::fake([['subject' => 'Payment overdue', 'paragraphs' => ['Dear Acme Industries,']]]);
+
+    postEmailDraft($invoice->organization->owner, $invoice)->assertOk();
+
+    EmailWriter::assertPrompted(fn (AgentPrompt $prompt) => $prompt->contains('Overdue by 1 day')
+        && ! $prompt->contains('Overdue by 1 days'));
+});

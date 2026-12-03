@@ -20,7 +20,7 @@
             <td>
                 {{ $row['due'] }}
                 @if($row['days_overdue'])
-                <br><span class="reminder-overdue">{{ __('messages.reminder.days_overdue', ['days' => $row['days_overdue']]) }}</span>
+                <br><span class="reminder-overdue">{{ trans_choice('messages.reminder.days_overdue', $row['days_overdue'], ['days' => $row['days_overdue']]) }}</span>
                 @endif
             </td>
             <td align="right">{{ $row['balance'] }}</td>
