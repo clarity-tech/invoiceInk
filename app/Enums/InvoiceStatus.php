@@ -23,15 +23,25 @@ enum InvoiceStatus: string
         };
     }
 
+    /**
+     * What the status means, as a colour. Kept in step with StatusBadge.vue,
+     * which draws the pill in the app; this one colours the band on the public
+     * document.
+     *
+     * Sent is blue rather than the brand violet, which is also what links are,
+     * so a "Sent" pill no longer reads as something to click. Void is muted
+     * rather than red: a cancelled document needs nothing done, and red is kept
+     * for what does.
+     */
     public function color(): string
     {
         return match ($this) {
             self::DRAFT => 'gray',
-            self::SENT => 'brand',
-            self::ACCEPTED => 'yellow',
+            self::SENT => 'blue',
+            self::ACCEPTED => 'teal',
             self::PARTIALLY_PAID => 'amber',
             self::PAID => 'green',
-            self::VOID => 'red',
+            self::VOID => 'muted',
         };
     }
 
@@ -39,11 +49,11 @@ enum InvoiceStatus: string
     {
         $colors = [
             'gray' => 'bg-gray-100 text-gray-800',
-            'brand' => 'bg-brand-100 text-brand-800',
-            'yellow' => 'bg-yellow-100 text-yellow-800',
+            'blue' => 'bg-blue-100 text-blue-800',
+            'teal' => 'bg-teal-100 text-teal-800',
             'amber' => 'bg-amber-100 text-amber-800',
             'green' => 'bg-green-100 text-green-800',
-            'red' => 'bg-red-100 text-red-800',
+            'muted' => 'bg-white text-gray-500 line-through ring-1 ring-inset ring-gray-300',
         ];
 
         $color = $this->color();

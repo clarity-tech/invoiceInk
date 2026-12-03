@@ -243,6 +243,10 @@ test('every status is drawn as a band on the preview, coloured by what the statu
 
         expect(view('public.invoice', ['invoice' => $invoice, 'pdfUrl' => $invoice->sharePdfUrl(now()->addDay()), 'linkExpiresAt' => now()->addDay()])->render())
             ->toContain('<div class="doc-ribbon no-print doc-ribbon-'.$status->color().'">')
+            // A colour with no rule of its own falls back to the grey band
+            // without complaint, so a renamed colour would draw every status
+            // it covers as a draft.
+            ->toContain('.doc-ribbon-'.$status->color().' span {')
             ->toContain('<span>'.$status->label().'</span>');
     }
 });

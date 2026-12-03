@@ -117,9 +117,9 @@ it('renders the invoice list actions without clipping at desktop width', functio
 /**
  * The type badge and the status badge sit one column apart and are the same
  * shape, so they can only be told apart by colour. StatusBadge spends gray,
- * brand, yellow, amber, green and red; a type badge that picks any of those
- * makes an estimate look like a status -- which is what a green "Estimate"
- * next to a green "Paid" did.
+ * blue, teal, amber and green; a type badge that picks any of those makes an
+ * estimate look like a status -- which is what a green "Estimate" next to a
+ * green "Paid" did.
  *
  * Comparing resolved colours rather than class names, because the collision is
  * between two files that do not know about each other, and Tailwind v4 emits

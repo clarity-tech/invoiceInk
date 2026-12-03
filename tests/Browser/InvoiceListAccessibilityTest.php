@@ -109,6 +109,107 @@ it('meets AA contrast on the listing controls', function () {
     }
 });
 
+/**
+ * Every status pill, in both themes. The dark tints are translucent, so each
+ * one is composited over whatever is behind it before the ratio is taken; a
+ * ratio against the tint's own colour would be against a colour nobody sees.
+ */
+it('gives every status badge AA contrast', function (string $scheme) {
+    [$user, $organization, $customer] = seedInvoiceListFixture();
+
+    // The fixture's estimate is the draft; one invoice for each other status.
+    foreach (['sent', 'accepted', 'partially_paid', 'paid', 'void'] as $i => $status) {
+        createInvoiceWithItems([
+            'invoice_number' => sprintf('CT-INV-%03d', $i + 1),
+            'type' => $status === 'accepted' ? 'estimate' : 'invoice',
+            'status' => $status,
+            'currency' => 'INR',
+            'issued_at' => now()->subDays($i + 1),
+        ], null, $organization, $customer);
+    }
+
+    $this->actingAs($user);
+
+    $page = visit('/invoices');
+    $page = $scheme === 'dark' ? $page->inDarkMode() : $page->inLightMode();
+
+    $ratios = $page->resize(1440, 900)->script(<<<'JS'
+    function () {
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = 1;
+        const ctx = cv.getContext('2d', { willReadFrequently: true });
+
+        // Paints one colour over what is already on the canvas. An unparsed
+        // colour would leave the last fill in place, so that is reported.
+        function paint(value) {
+            ctx.fillStyle = '#010203';
+            ctx.fillStyle = value;
+            if (ctx.fillStyle === '#010203' && value !== 'rgb(1, 2, 3)') throw new Error('unparsed colour ' + value);
+            ctx.fillRect(0, 0, 1, 1);
+        }
+
+        function pixel() {
+            const d = ctx.getImageData(0, 0, 1, 1).data;
+            return [d[0], d[1], d[2], d[3]];
+        }
+
+        function opaque(value) {
+            ctx.clearRect(0, 0, 1, 1);
+            paint(value);
+            return pixel()[3] === 255;
+        }
+
+        // The backgrounds from the pill outwards to the first opaque one,
+        // then painted back in from that one, as the browser stacks them.
+        function backdrop(el) {
+            const layers = [];
+            for (let n = el; n; n = n.parentElement) {
+                const bg = getComputedStyle(n).backgroundColor;
+                layers.push(bg);
+                if (opaque(bg)) break;
+            }
+            ctx.clearRect(0, 0, 1, 1);
+            paint('#ffffff');
+            layers.reverse().forEach(paint);
+            return pixel();
+        }
+
+        function luminance([r, g, b]) {
+            const [lr, lg, lb] = [r, g, b].map(v => {
+                v = v / 255;
+                return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+        }
+
+        const labels = ['Draft', 'Sent', 'Accepted', 'Partially Paid', 'Paid', 'Void'];
+        const out = {};
+
+        for (const el of document.querySelectorAll('tbody span.rounded-full')) {
+            const label = el.textContent.trim();
+            if (!labels.includes(label) || label in out) continue;
+
+            const bg = backdrop(el);
+            paint(getComputedStyle(el).color);
+            const fg = pixel();
+            const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
+            out[label] = Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+        }
+
+        return out;
+    }
+    JS);
+
+    expect(array_keys($ratios))->toEqualCanonicalizing(['Draft', 'Sent', 'Accepted', 'Partially Paid', 'Paid', 'Void']);
+
+    foreach ($ratios as $status => $ratio) {
+        expect($ratio)->toBeGreaterThanOrEqual(
+            AA_NORMAL_TEXT,
+            "{$status} is {$ratio}:1 in {$scheme} mode, below the ".AA_NORMAL_TEXT.':1 AA minimum'
+        );
+    }
+})->with(['light', 'dark']);
+
 it('does not scroll the document sideways at desktop or mobile widths', function () {
     [$user] = seedInvoiceListFixture();
     $this->actingAs($user);
