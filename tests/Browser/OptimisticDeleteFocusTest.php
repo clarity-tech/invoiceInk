@@ -47,9 +47,10 @@ it('keeps focus in the document after deleting a customer', function () {
     $this->actingAs($user);
 
     $page = visit('/customers')->waitForText('Acme Diagnostics Ltd');
-    $page->click('tbody tr:first-child button:has-text("Delete")')
-        ->waitForText('Delete Customer')
-        ->click('[role=dialog] button:has-text("Delete")')
+    $page->click('tbody tr:first-child [aria-haspopup=menu]')
+        ->click('[role=menuitem]:has-text("Move to trash")')
+        ->waitForText('moves to Trash')
+        ->click('[role=dialog] button:has-text("Move to trash")')
         ->wait(1)
         ->assertScript(ACTIVE_EL.'() === "DIV[Customers list]"');
 });
@@ -104,16 +105,12 @@ it('still returns focus to the opener when the dialog is cancelled', function ()
     $this->actingAs($user);
 
     $page = visit('/customers')->waitForText('Acme Diagnostics Ltd');
-    $page->click('tbody tr:first-child button:has-text("Delete")')
-        ->waitForText('Delete Customer')
+    $page->click('tbody tr:first-child [aria-haspopup=menu]')
+        ->click('[role=menuitem]:has-text("Move to trash")')
+        ->waitForText('moves to Trash')
         ->click('[role=dialog] button:has-text("Cancel")')
         ->wait(1)
-        // The row is untouched, so focus belongs back on its Delete button.
-        ->assertScript(
-            'function () {
-                const a = document.activeElement;
-                return !!a && a.tagName === "BUTTON"
-                    && (a.textContent || "").trim() === "Delete";
-            }',
-        );
+        // The row is untouched, so focus belongs back on the row's "⋯"
+        // button: the menu item that opened the dialog is gone.
+        ->assertScript(ACTIVE_EL.'() === "BUTTON[More actions for Acme Diagnostics Ltd]"');
 });

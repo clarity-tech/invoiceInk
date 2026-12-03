@@ -13,9 +13,12 @@ const {
     mockOptimistic,
     mockReset,
     mockClearErrors,
+    teamPermissions,
 } = vi.hoisted(() => {
     const mockOptimisticDelete = vi.fn();
     return {
+        // The current role's permissions; '*' is an owner.
+        teamPermissions: { value: ['*'] as string[] },
         mockPost: vi.fn(),
         mockPut: vi.fn(),
         mockRouterGet: vi.fn(),
@@ -77,7 +80,7 @@ vi.mock('@inertiajs/vue3', () => ({
                     company_name: 'Co',
                     currency: 'INR',
                     role: 'owner',
-                    permissions: ['*'],
+                    permissions: teamPermissions.value,
                 },
             },
             flash: { success: null, error: null, message: null },
@@ -152,7 +155,7 @@ function mountComponent(propsOverride = {}) {
                 },
                 ConfirmationModal: {
                     template:
-                        '<div v-if="show" data-testid="confirm-modal"><button data-testid="confirm-btn" @click="$emit(\'confirm\')">Confirm</button></div>',
+                        '<div v-if="show" data-testid="confirm-modal"><p>{{ title }}</p><p>{{ message }}</p><button data-testid="confirm-btn" @click="$emit(\'confirm\')">{{ confirmLabel }}</button></div>',
                     props: [
                         'show',
                         'title',
@@ -168,9 +171,26 @@ function mountComponent(propsOverride = {}) {
     });
 }
 
+/** Opens a row's "⋯" menu and chooses Move to trash. */
+async function moveToTrash(
+    wrapper: ReturnType<typeof mountComponent>,
+    name: string,
+) {
+    await wrapper
+        .get(`[aria-label="More actions for ${name}"]`)
+        .trigger('click');
+    await flushPromises();
+
+    const item = wrapper
+        .findAll('[role="menuitem"]')
+        .find((b) => b.text() === 'Move to trash');
+    await item!.trigger('click');
+}
+
 describe('Customers/Index', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        teamPermissions.value = ['*'];
     });
 
     it('renders page title', () => {
@@ -379,32 +399,51 @@ describe('Customers/Index', () => {
         );
     });
 
-    it('opens delete confirmation modal', async () => {
-        const c = makeCustomerWithCount({ id: 1 });
+    it('keeps Edit on the row and puts Move to trash behind the menu', async () => {
+        const c = makeCustomerWithCount({ id: 1, name: 'Acme Labs' });
         const wrapper = mountComponent({
             customers: makePaginatedCustomers([c]),
         });
 
-        const deleteBtn = wrapper
-            .findAll('button')
-            .find((b) => b.text() === 'Delete');
-        await deleteBtn!.trigger('click');
+        const labels = () => wrapper.findAll('button').map((b) => b.text());
 
-        expect(wrapper.find('[data-testid="confirm-modal"]').exists()).toBe(
-            true,
+        expect(labels()).toContain('Edit');
+        expect(labels()).not.toContain('Delete');
+        expect(wrapper.text()).not.toContain('Move to trash');
+
+        await wrapper
+            .get('[aria-label="More actions for Acme Labs"]')
+            .trigger('click');
+        await flushPromises();
+
+        expect(
+            wrapper.findAll('[role="menuitem"]').map((b) => b.text()),
+        ).toEqual(['Move to trash']);
+    });
+
+    it('confirms moving the customer to trash, naming them', async () => {
+        const c = makeCustomerWithCount({ id: 1, name: 'Acme Labs' });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        await moveToTrash(wrapper, 'Acme Labs');
+
+        const modal = wrapper.find('[data-testid="confirm-modal"]');
+        expect(modal.exists()).toBe(true);
+        expect(modal.text()).toContain('Acme Labs moves to Trash');
+        expect(modal.get('[data-testid="confirm-btn"]').text()).toBe(
+            'Move to trash',
         );
     });
 
     it('calls optimistic delete on confirm', async () => {
-        const c = makeCustomerWithCount({ id: 42 });
+        const c = makeCustomerWithCount({ id: 42, name: 'Acme Labs' });
         const wrapper = mountComponent({
             customers: makePaginatedCustomers([c]),
         });
 
-        const deleteBtn = wrapper
-            .findAll('button')
-            .find((b) => b.text() === 'Delete');
-        await deleteBtn!.trigger('click');
+        await moveToTrash(wrapper, 'Acme Labs');
 
         const confirmBtn = wrapper.find('[data-testid="confirm-btn"]');
         await confirmBtn.trigger('click');
@@ -414,6 +453,32 @@ describe('Customers/Index', () => {
             '/customers/42',
             expect.any(Object),
         );
+    });
+
+    it('shows an editor Edit but no menu, since its only action is a delete', () => {
+        teamPermissions.value = ['read', 'create', 'update'];
+        const c = makeCustomerWithCount({ id: 1, name: 'Acme Labs' });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        expect(wrapper.findAll('button').map((b) => b.text())).toContain(
+            'Edit',
+        );
+        expect(wrapper.find('[aria-haspopup="menu"]').exists()).toBe(false);
+    });
+
+    it('shows a viewer no row actions', () => {
+        teamPermissions.value = ['read'];
+        const c = makeCustomerWithCount({ id: 1, name: 'Acme Labs' });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        expect(wrapper.findAll('button').map((b) => b.text())).not.toContain(
+            'Edit',
+        );
+        expect(wrapper.find('[aria-haspopup="menu"]').exists()).toBe(false);
     });
 
     it('shows pagination when multiple pages', () => {
