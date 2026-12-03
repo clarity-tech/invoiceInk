@@ -66,12 +66,20 @@ class InvoiceController extends Controller
             'latestEmailDelivery',
         ]);
 
-        if ($request->filled('type') && in_array($request->type, ['invoice', 'estimate'])) {
-            $query->where('type', $request->type);
+        $type = in_array($request->type, ['invoice', 'estimate'], true) ? $request->type : null;
+
+        if ($type) {
+            $query->where('type', $type);
         }
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
+        // Only a status the tab offers is applied. Anything else -- Paid on the
+        // Estimates tab, say, from an old link -- would leave the list empty
+        // under a select that shows nothing chosen, so it is dropped instead.
+        $status = $request->string('status')->value();
+        $status = array_key_exists($status, InvoiceStatus::options($type)) ? $status : null;
+
+        if ($status) {
+            $query->where('status', $status);
         }
 
         // `remaining_balance` is an accessor and `is_overdue` is derived, so
@@ -91,10 +99,18 @@ class InvoiceController extends Controller
         return Inertia::render('Invoices/Index', [
             'invoices' => $invoices,
             'filters' => [
-                'type' => $request->type,
-                'status' => $request->status,
+                'type' => $type,
+                'status' => $status,
             ],
-            'statusOptions' => InvoiceStatus::options(),
+            // All three at once, so switching tabs can swap the filter's
+            // options -- and clear a status the new tab does not have -- before
+            // the request rather than after it. "All" lists both types, so it
+            // offers every status either can have.
+            'statusOptionsByTab' => [
+                'all' => InvoiceStatus::options(),
+                'invoice' => InvoiceStatus::options('invoice'),
+                'estimate' => InvoiceStatus::options('estimate'),
+            ],
             'aiDrafting' => InvoiceDraftBuilder::isAvailableFor($request->user()->currentTeam),
         ]);
     }
@@ -263,7 +279,7 @@ class InvoiceController extends Controller
             'organizationLocations' => $organizationLocations,
             'taxOptions' => $taxOptions,
             'numberingSeries' => $numberingSeries,
-            'statusOptions' => InvoiceStatus::options(),
+            'statusOptions' => InvoiceStatus::options($type),
             'taxLabels' => Country::taxLabels(),
             'indianStates' => $organization?->country_code === Country::IN
                 ? IndianState::options()
@@ -331,7 +347,7 @@ class InvoiceController extends Controller
             'Unauthorized organization access.'
         );
 
-        $validated = $request->validate(array_merge($this->sharedInvoiceRules(), [
+        $validated = $request->validate(array_merge($this->sharedInvoiceRules($request), [
             'organization_id' => ['required', 'exists:teams,id'],
             'customer_id' => [
                 'required',
@@ -356,7 +372,7 @@ class InvoiceController extends Controller
                     ->where('locatable_id', $request->input('customer_id')),
             ],
             'invoice_numbering_series_id' => ['nullable', 'exists:invoice_numbering_series,id'],
-        ]));
+        ]), $this->sharedInvoiceMessages($request));
 
         $this->guardAttachmentsTotalSize($request->file('attachments', []));
 
@@ -436,6 +452,8 @@ class InvoiceController extends Controller
             $numberingSeries = $this->numberingService->getSeriesForOrganization($organization);
         }
 
+        $correctedStatus = $invoice->correctedStatus();
+
         return Inertia::render('Invoices/Edit', [
             'invoice' => $invoice,
             'attachments' => $invoice->attachmentsForDisplay(),
@@ -449,7 +467,17 @@ class InvoiceController extends Controller
             'organizationLocations' => $organizationLocations,
             'taxOptions' => $taxOptions,
             'numberingSeries' => $numberingSeries,
-            'statusOptions' => InvoiceStatus::options(),
+            'statusOptions' => InvoiceStatus::options($invoice->type),
+            // A saved status the select no longer offers (an invoice left
+            // "Accepted") would render as a blank select and fail validation
+            // on the next save. The form opens on this one instead and says
+            // what it replaced; nothing changes until the user saves.
+            'statusCorrection' => $correctedStatus ? [
+                'from' => $invoice->status->value,
+                'from_label' => $invoice->status->label(),
+                'to' => $correctedStatus->value,
+                'to_label' => $correctedStatus->label(),
+            ] : null,
             'taxLabels' => Country::taxLabels(),
             'indianStates' => $organization?->country_code === Country::IN
                 ? IndianState::options()
@@ -487,7 +515,7 @@ class InvoiceController extends Controller
 
         $organizationId = $invoice->organization_id;
 
-        $validated = $request->validate(array_merge($this->sharedInvoiceRules(), [
+        $validated = $request->validate(array_merge($this->sharedInvoiceRules($request), [
             'customer_id' => [
                 'required',
                 Rule::exists('customers', 'id')->where('organization_id', $organizationId),
@@ -510,7 +538,7 @@ class InvoiceController extends Controller
                     ->where('locatable_type', Customer::class)
                     ->where('locatable_id', $request->input('customer_id')),
             ],
-        ]));
+        ]), $this->sharedInvoiceMessages($request));
 
         if (($validated['tds_rate'] ?? 0) > 0 && $invoice->payments()->where('tds_amount', '>', 0)->exists()) {
             throw ValidationException::withMessages([
@@ -842,6 +870,15 @@ class InvoiceController extends Controller
     {
         $this->authorize('update', $invoice);
 
+        // Recording a payment recalculates the status to Paid or Partially
+        // Paid, neither of which an estimate can be. The page only offers it
+        // on invoices; this stops a request that asks anyway.
+        if ($invoice->isEstimate()) {
+            throw ValidationException::withMessages([
+                'amount' => 'Payments can only be recorded on invoices, not estimates.',
+            ]);
+        }
+
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:0'],
             'tds_amount' => ['nullable', 'integer', 'min:0'],
@@ -953,11 +990,20 @@ class InvoiceController extends Controller
     }
 
     /** @return array<string, array<int, mixed>> */
-    private function sharedInvoiceRules(): array
+    private function sharedInvoiceRules(Request $request): array
     {
+        $type = $this->postedType($request);
+
         return [
             'type' => ['required', 'in:invoice,estimate'],
-            'status' => ['required', 'string', Rule::enum(InvoiceStatus::class)],
+            // Checked against the posted type because that is the type update()
+            // writes too: an accepted estimate re-posted as an invoice must not
+            // land as an accepted invoice. Without a valid type, the type rule
+            // already fails, so any status is let through rather than adding a
+            // second error about the same mistake.
+            'status' => ['required', 'string', $type
+                ? Rule::in(InvoiceStatus::forType($type))
+                : Rule::enum(InvoiceStatus::class)],
             'issued_at' => ['required', 'date'],
             'due_at' => ['required', 'date', 'after_or_equal:issued_at'],
             'place_of_supply' => ['nullable', Rule::enum(IndianState::class)],
@@ -983,6 +1029,30 @@ class InvoiceController extends Controller
             'removed_attachment_ids' => ['nullable', 'array'],
             'removed_attachment_ids.*' => ['integer'],
         ];
+    }
+
+    /** @return array<string, string> */
+    private function sharedInvoiceMessages(Request $request): array
+    {
+        $type = $this->postedType($request);
+
+        if (! $type) {
+            return [];
+        }
+
+        $labels = array_map(fn (InvoiceStatus $status) => $status->label(), InvoiceStatus::forType($type));
+
+        return [
+            'status.in' => "An {$type} can only be ".Arr::join($labels, ', ', ' or ').'.',
+        ];
+    }
+
+    /** @return 'invoice'|'estimate'|null */
+    private function postedType(Request $request): ?string
+    {
+        $type = $request->input('type');
+
+        return in_array($type, ['invoice', 'estimate'], true) ? $type : null;
     }
 
     /**

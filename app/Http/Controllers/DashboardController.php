@@ -111,16 +111,16 @@ class DashboardController extends Controller
             ->get()
             ->keyBy('status');
 
-        $statuses = [
-            InvoiceStatus::DRAFT,
-            InvoiceStatus::SENT,
-            InvoiceStatus::ACCEPTED,
-            InvoiceStatus::PARTIALLY_PAID,
-            InvoiceStatus::PAID,
-            InvoiceStatus::VOID,
-        ];
+        // An invoice's own statuses, then any other one invoices still carry:
+        // some were saved as "Accepted" before statuses were per type, and
+        // leaving them out would make the breakdown add up to less than the
+        // invoices issued. The page hides rows with a count of zero.
+        $statuses = collect(InvoiceStatus::forType('invoice'))
+            ->concat(collect(InvoiceStatus::cases())
+                ->reject(fn (InvoiceStatus $status) => $status->appliesTo('invoice'))
+                ->filter(fn (InvoiceStatus $status) => $counts->has($status->value)));
 
-        return collect($statuses)->map(function ($status) use ($counts) {
+        return $statuses->map(function (InvoiceStatus $status) use ($counts) {
             $data = $counts->get($status->value);
 
             return [

@@ -317,6 +317,19 @@ export interface TeamSummary {
 }
 
 /**
+ * A saved status that does not belong to the document's type -- an invoice
+ * left "Accepted" from before statuses were per type -- and the one the edit
+ * form proposes in its place. Sent by InvoiceController::edit(), null when
+ * the saved status is fine.
+ */
+export interface StatusCorrection {
+    from: InvoiceStatus;
+    from_label: string;
+    to: InvoiceStatus;
+    to_label: string;
+}
+
+/**
  * Server-supplied seed values for a create-mode invoice form.
  *
  * The first block is always present. The rest is only sent when the form was

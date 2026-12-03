@@ -32,6 +32,7 @@ import type {
     InvoiceAttachment,
     InvoiceFormDefaults,
     Currency,
+    StatusCorrection,
 } from '@/types';
 
 const props = defineProps<{
@@ -43,6 +44,8 @@ const props = defineProps<{
     taxOptions: TaxRateOption[];
     numberingSeries: InvoiceNumberingSeries[];
     statusOptions: Record<string, string>;
+    /** Edit only: the saved status is not one this type can have. */
+    statusCorrection?: StatusCorrection | null;
     taxLabels: Record<string, string>;
     attachments?: InvoiceAttachment[];
     indianStates?: Record<string, string>;
@@ -119,7 +122,13 @@ const form = useForm({
         props.mode === 'edit'
             ? (props.invoice!.customer_shipping_location?.id ?? null)
             : (props.defaults?.customer_shipping_location_id ?? null),
-    status: props.mode === 'edit' ? props.invoice!.status : 'draft',
+    // A saved status the select does not offer would show as a blank select
+    // and be refused on save, so the server's proposal stands in for it. The
+    // notice above the form says so; nothing is written until a save.
+    status:
+        props.mode === 'edit'
+            ? (props.statusCorrection?.to ?? props.invoice!.status)
+            : 'draft',
     issued_at:
         props.mode === 'edit'
             ? (props.invoice!.issued_at?.split('T')[0] ?? '')
@@ -519,6 +528,39 @@ const orgContacts = computed<Contact[]>(
                     {{ message }}
                 </li>
             </ul>
+        </div>
+
+        <!--
+            The status in the header is not the saved one, so say so before
+            anyone saves: the change is the user's to see, not a side effect
+            of fixing a typo in the notes.
+        -->
+        <div
+            v-if="statusCorrection"
+            class="rounded-xl border border-warning/25 bg-warning-soft/50 p-4 text-sm text-warning-soft-foreground"
+            role="status"
+            data-testid="status-correction"
+        >
+            <p class="font-medium">
+                This {{ type }} was saved as {{ statusCorrection.from_label }},
+                a status only
+                {{ type === 'invoice' ? 'estimates' : 'invoices' }}
+                can have.
+            </p>
+            <p class="mt-1">
+                Saving will change it to
+                {{ statusOptions[form.status] ?? statusCorrection.to_label }}.
+                <template
+                    v-if="
+                        type === 'invoice' &&
+                        form.status === statusCorrection.to
+                    "
+                >
+                    It is worked out from what has been paid so far.
+                </template>
+                Choose another status at the top of the page if that is not
+                right.
+            </p>
         </div>
 
         <form @submit.prevent="save" class="space-y-5">

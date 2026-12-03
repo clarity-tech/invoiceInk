@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -24,10 +24,18 @@ interface PaginatedInvoices {
     links: { url: string | null; label: string; active: boolean }[];
 }
 
+/** The list's tabs: both document types, or one. */
+type Tab = 'all' | 'invoice' | 'estimate';
+
 const props = defineProps<{
     invoices: PaginatedInvoices;
-    filters: { type: string | null; status: string | null };
-    statusOptions: Record<string, string>;
+    filters: { type: 'invoice' | 'estimate' | null; status: string | null };
+    /**
+     * Each tab's statuses: an invoice is never Accepted and an estimate is
+     * never paid, so neither tab offers what its documents cannot be. "All"
+     * has every status either type can have.
+     */
+    statusOptionsByTab: Record<Tab, Record<string, string>>;
     aiDrafting: boolean;
 }>();
 
@@ -69,8 +77,10 @@ function sendState(invoice: Invoice): { label: string; class: string } | null {
     return null;
 }
 
-const activeTab = ref<string>(props.filters.type ?? 'all');
+const activeTab = ref<Tab>(props.filters.type ?? 'all');
 const statusFilter = ref<string>(props.filters.status ?? '');
+
+const statusOptions = computed(() => props.statusOptionsByTab[activeTab.value]);
 
 function applyFilters() {
     const params: Record<string, string> = {};
@@ -86,8 +96,15 @@ function applyFilters() {
     router.get('/invoices', params, { preserveState: true, replace: true });
 }
 
-function setTab(tab: string) {
+function setTab(tab: Tab) {
     activeTab.value = tab;
+
+    // Paid picked on Invoices means nothing on Estimates. Kept, it would
+    // filter the list to nothing under a select showing no choice at all.
+    if (statusFilter.value && !(statusFilter.value in statusOptions.value)) {
+        statusFilter.value = '';
+    }
+
     applyFilters();
 }
 
@@ -118,7 +135,7 @@ function pageLinkLabel(label: string): string {
     return /^\d+$/.test(text) ? `Go to page ${text}` : text;
 }
 
-const tabs = [
+const tabs: { key: Tab; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'invoice', label: 'Invoices' },
     { key: 'estimate', label: 'Estimates' },
