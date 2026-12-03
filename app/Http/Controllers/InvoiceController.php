@@ -17,7 +17,6 @@ use App\Models\Customer;
 use App\Models\EmailDelivery;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
-use App\Models\InvoiceNumberingSeries;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Payment;
@@ -224,12 +223,7 @@ class InvoiceController extends Controller
         ];
 
         if ($source) {
-            $defaults = array_merge($defaults, $this->buildDuplicateDefaults(
-                $source,
-                $customers,
-                $organizationLocations,
-                $numberingSeries,
-            ));
+            $defaults = array_merge($defaults, $this->buildDuplicateDefaults($source, $customers));
         }
 
         // Drafted from a document by InvoiceDraftController. A customer
@@ -241,9 +235,20 @@ class InvoiceController extends Controller
         if ($draft) {
             $draftDefaults = $customers->contains('id', $draft->defaults['customer_id'] ?? null)
                 ? $draft->defaults
-                : Arr::except($draft->defaults, ['customer_id', 'customer_location_id', 'customer_shipping_location_id', 'place_of_supply', 'email_recipients', 'currency']);
+                : Arr::except($draft->defaults, ['customer_id', 'customer_location_id', 'customer_shipping_location_id', 'place_of_supply', 'email_recipients', 'currency', 'terms', 'terms_from']);
 
             $defaults = array_merge($defaults, $draftDefaults);
+        }
+
+        // A duplicated or drafted document's location or numbering series
+        // archived or switched off since gives way to the usual one, as the
+        // form's selects only offer live records.
+        if (! $organizationLocations->contains('id', $defaults['organization_location_id'])) {
+            $defaults['organization_location_id'] = $organization?->primary_location_id;
+        }
+
+        if (! $numberingSeries->contains('id', $defaults['invoice_numbering_series_id'])) {
+            $defaults['invoice_numbering_series_id'] = $defaultSeriesId;
         }
 
         return Inertia::render('Invoices/Create', [
@@ -278,16 +283,10 @@ class InvoiceController extends Controller
      * pre-filled, because the form's selects only offer live records.
      *
      * @param  Collection<int, Customer>  $customers
-     * @param  Collection<int, Location>  $organizationLocations
-     * @param  Collection<int, InvoiceNumberingSeries>  $numberingSeries
      * @return array<string, mixed>
      */
-    private function buildDuplicateDefaults(
-        Invoice $source,
-        Collection $customers,
-        Collection $organizationLocations,
-        Collection $numberingSeries,
-    ): array {
+    private function buildDuplicateDefaults(Invoice $source, Collection $customers): array
+    {
         $customer = $customers->firstWhere('id', $source->customer_id);
         $customerLocationIds = $customer?->locations->pluck('id') ?? collect();
 
@@ -295,20 +294,15 @@ class InvoiceController extends Controller
             ? $id
             : null;
 
-        $defaults = [
+        return [
             'customer_id' => $customer?->id,
             'customer_location_id' => $keepLocation($source->customer_location_id),
             'customer_shipping_location_id' => $keepLocation($source->customer_shipping_location_id),
             'subject' => $source->subject ?? '',
             'order_number' => $source->order_number ?? '',
             'place_of_supply' => $source->place_of_supply ?? '',
-            'tds_rate' => $source->tds_rate,
-            'tds_section' => $source->tds_section ?? '',
-            'tcs_rate' => $source->tcs_rate,
-            'tcs_section' => $source->tcs_section ?? '',
-            'notes' => $source->notes ?? '',
+            ...$source->carriedDefaults(),
             ...SuggestedTerms::fromInvoice($source)->toArray(),
-            'email_recipients' => EmailRecipients::normalize($source->email_recipients ?? []),
             'items' => $source->items->map(fn (InvoiceItem $item) => [
                 'description' => $item->description,
                 'sac_code' => $item->sac_code,
@@ -317,16 +311,6 @@ class InvoiceController extends Controller
                 'tax_rate' => $item->tax_rate,
             ])->all(),
         ];
-
-        if ($organizationLocations->contains('id', $source->organization_location_id)) {
-            $defaults['organization_location_id'] = $source->organization_location_id;
-        }
-
-        if ($numberingSeries->contains('id', $source->invoice_numbering_series_id)) {
-            $defaults['invoice_numbering_series_id'] = $source->invoice_numbering_series_id;
-        }
-
-        return $defaults;
     }
 
     public function store(Request $request): RedirectResponse
