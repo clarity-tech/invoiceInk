@@ -77,3 +77,14 @@ it('refuses a member who cannot send invoices', function () {
 
     postReminderDraft($viewer, $customer, [$later->id])->assertForbidden();
 });
+
+it('tells the writer an invoice is one day overdue rather than one days', function () {
+    [$customer, $later] = customerOwingTwo();
+    $later->update(['due_at' => '2026-10-15']);
+    EmailWriter::fake([['subject' => 'An invoice awaiting payment', 'paragraphs' => ['Dear Sandline Pharmacy LLC,']]]);
+
+    postReminderDraft($customer->organization->owner, $customer, [$later->id])->assertOk();
+
+    EmailWriter::assertPrompted(fn (AgentPrompt $prompt) => $prompt->contains('REM-AI-LATER: balance ₹500.00, due 15 Oct 2026, overdue by 1 day')
+        && ! $prompt->contains('overdue by 1 days'));
+});

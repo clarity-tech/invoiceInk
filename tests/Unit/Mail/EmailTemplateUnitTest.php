@@ -2,6 +2,7 @@
 
 use App\Enums\EmailTemplateType;
 use App\Mail\Templates\DefaultEmailTemplates;
+use App\Mail\Templates\EmailTemplateService;
 use App\Mail\Templates\TemplateVariableResolver;
 
 // --- Enum tests ---
@@ -212,4 +213,36 @@ test('days_overdue is calculated for past due dates', function () {
     $variables = TemplateVariableResolver::resolve($invoice);
 
     expect((int) $variables['{{days_overdue}}'])->toBeGreaterThanOrEqual(4);
+});
+
+// --- Day counts ---
+//
+// Templates write the count followed by the word: "{{days_overdue}} days".
+// The built-in overdue template does, and so does any copy an organization
+// saved from it, so a count of one has to come out as "1 day".
+
+test('the overdue template says 1 day past due, not 1 days', function () {
+    $this->travelTo('2026-12-04 10:00:00');
+    $invoice = createInvoiceWithItems(['invoice_number' => 'INV-DAY-001', 'status' => 'sent', 'due_at' => '2026-12-03']);
+
+    $rendered = app(EmailTemplateService::class)->render($invoice, EmailTemplateType::InvoiceOverdue);
+
+    expect($rendered['subject'])->toBe('Overdue: Invoice #INV-DAY-001 — 1 day past due')
+        ->and($rendered['body'])->toContain('<strong>1 day overdue</strong>')
+        ->not->toContain('1 days');
+});
+
+test('the overdue template still says days for more than one', function () {
+    $this->travelTo('2026-12-04 10:00:00');
+    $invoice = createInvoiceWithItems(['invoice_number' => 'INV-DAY-010', 'status' => 'sent', 'due_at' => '2026-11-24']);
+
+    $rendered = app(EmailTemplateService::class)->render($invoice, EmailTemplateType::InvoiceOverdue);
+
+    expect($rendered['subject'])->toBe('Overdue: Invoice #INV-DAY-010 — 10 days past due')
+        ->and($rendered['body'])->toContain('<strong>10 days overdue</strong>');
+});
+
+test('a bare day count is left as a number', function () {
+    expect(TemplateVariableResolver::render('Late by {{days_overdue}}; {{days_overdue}} days', ['{{days_overdue}}' => '1']))
+        ->toBe('Late by 1; 1 day');
 });

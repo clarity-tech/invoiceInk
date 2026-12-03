@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -551,7 +552,7 @@ class Invoice extends Model implements HasMedia
             45 => 'Net 45',
             60 => 'Net 60',
             90 => 'Net 90',
-            default => "Due in {$daysDiff} days",
+            default => "Due in {$daysDiff} ".Str::plural('day', $daysDiff),
         };
     }
 

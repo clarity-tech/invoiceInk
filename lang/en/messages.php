@@ -169,7 +169,7 @@ return [
         'invoice' => 'Invoice',
         'due' => 'Due',
         'balance' => 'Balance due',
-        'days_overdue' => ':days days overdue',
+        'days_overdue' => ':days day overdue|:days days overdue',
         'total_due' => 'Total due (:currency)',
     ],
 
