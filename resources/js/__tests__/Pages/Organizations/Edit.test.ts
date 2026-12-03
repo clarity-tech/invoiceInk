@@ -63,6 +63,7 @@ vi.mock('lucide-vue-next', () => ({
     Image: { template: '<span />' },
     ArrowLeft: { template: '<span />' },
     Hash: { template: '<span />' },
+    ScrollText: { template: '<span />' },
     ChevronRight: { template: '<span />' },
     Users: { template: '<span />' },
 }));
@@ -87,6 +88,7 @@ function makeOrg(overrides = {}) {
         registration_number: null,
         website: null,
         notes: null,
+        default_terms: null,
         ai_drafting_enabled: false,
         bank_details: null,
         logo_url: null,
@@ -145,6 +147,9 @@ function mountComponent(propsOverride = {}) {
                 EditLogoForm: {
                     template: '<div data-testid="logo-form">Logo</div>',
                 },
+                EditTermsForm: {
+                    template: '<div data-testid="terms-form">Terms form</div>',
+                },
             },
         },
     });
@@ -191,6 +196,11 @@ describe('Organizations/Edit', () => {
     it('shows logo form when tab is logo', () => {
         const wrapper = mountComponent({ tab: 'logo' });
         expect(wrapper.text()).toContain('Logo');
+    });
+
+    it('shows terms form when tab is terms', () => {
+        const wrapper = mountComponent({ tab: 'terms' });
+        expect(wrapper.find('[data-testid="terms-form"]').exists()).toBe(true);
     });
 
     it('defaults to basics tab when tab is empty', () => {

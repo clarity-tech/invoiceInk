@@ -31,6 +31,7 @@ use App\ValueObjects\ContactCollection;
 use App\ValueObjects\InvoiceInput;
 use App\ValueObjects\InvoiceLineInput;
 use App\ValueObjects\InvoiceTotals;
+use App\ValueObjects\SuggestedTerms;
 use App\ValueObjects\TdsPreset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -219,6 +220,7 @@ class InvoiceController extends Controller
             'issued_at' => now()->format('Y-m-d'),
             'due_at' => now()->addDays(30)->format('Y-m-d'),
             'currency' => $organization?->currency?->value ?? 'INR',
+            ...(new SuggestedTerms((string) $organization?->default_terms))->toArray(),
         ];
 
         if ($source) {
@@ -305,7 +307,7 @@ class InvoiceController extends Controller
             'tcs_rate' => $source->tcs_rate,
             'tcs_section' => $source->tcs_section ?? '',
             'notes' => $source->notes ?? '',
-            'terms' => $source->terms ?? '',
+            ...SuggestedTerms::fromInvoice($source)->toArray(),
             'email_recipients' => EmailRecipients::normalize($source->email_recipients ?? []),
             'items' => $source->items->map(fn (InvoiceItem $item) => [
                 'description' => $item->description,

@@ -23,6 +23,7 @@ let formErrors: Record<string, string> = {};
 vi.mock('@inertiajs/vue3', () => {
     const { reactive } = require('vue');
     return {
+        useHttp: () => ({ get: () => Promise.resolve() }),
         useForm: (initial: Record<string, unknown>) => {
             // Reactive so that `watch(() => form.field)` fires and v-model bindings
             // re-render when the component mutates a field (mirrors the real

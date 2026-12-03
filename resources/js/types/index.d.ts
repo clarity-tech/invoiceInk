@@ -341,6 +341,8 @@ export interface InvoiceFormDefaults {
     tcs_section?: string;
     notes?: string;
     terms?: string;
+    /** The document the terms were taken from; null for the saved default. */
+    terms_from?: string | null;
     email_recipients?: EmailRecipient[];
     items?: InvoiceItemInput[];
 }

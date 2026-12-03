@@ -13,6 +13,7 @@ import SourceTaxesCard from './Form/SourceTaxesCard.vue';
 import { mergeRecipients } from '@/composables/useRecipients';
 import { useDocumentParties } from '@/composables/useDocumentParties';
 import { useLazyDialog } from '@/composables/useLazyDialog';
+import { useSuggestedTerms } from '@/composables/useSuggestedTerms';
 import type { LineItem } from '@/composables/useInvoiceCalculator';
 import {
     CUSTOM_TERM,
@@ -201,6 +202,14 @@ const {
     customers: () => props.customers,
     organizationLocations: () => props.organizationLocations,
     indianStates: () => props.indianStates,
+});
+
+// Terms follow the customer picked on a new document; see the composable.
+const { hint: termsHint } = useSuggestedTerms(form, {
+    type: props.type,
+    enabled: props.mode === 'create',
+    selectedCustomerId,
+    initialFrom: props.defaults?.terms_from,
 });
 
 // Determine currency from selected customer
@@ -536,6 +545,7 @@ const orgContacts = computed<Contact[]>(
                 :contacts="customerContacts"
                 :suggestions="orgContacts"
                 :attachments="attachments ?? []"
+                :terms-hint="termsHint"
             />
 
             <!--
