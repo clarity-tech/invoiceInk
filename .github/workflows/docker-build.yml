@@ -206,10 +206,15 @@ jobs:
   # stand in for a phone: safe-area insets read 0 and there is no home-screen
   # mode or on-screen keyboard. Deliberately not one of the three checks the
   # production deploy gates on.
+  #
+  # The 45-minute limit is headroom for the runner's Ubuntu mirror, not for the
+  # tests (about 10 minutes). Installing WebKit's system packages has taken over
+  # 20 minutes on a slow day, and at 25 the job was cancelled mid-suite with
+  # every test so far passing.
   test-browser-webkit:
     name: Browser Tests (WebKit)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v7
@@ -236,11 +241,26 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Install frontend dependencies, build assets, and install WebKit
+      - name: Install frontend dependencies and build assets
         run: |
           bun install --frozen-lockfile
           bun run build
-          npx playwright install webkit --with-deps
+
+      # The browser build is keyed on the lockfile, which pins Playwright, so a
+      # Playwright upgrade downloads afresh and anything else reuses it.
+      - name: Cache the WebKit build
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install WebKit
+        run: npx playwright install webkit
+
+      # Kept as its own step so a slow package mirror shows up as this step's
+      # time rather than hiding inside the build.
+      - name: Install WebKit's system packages
+        run: npx playwright install-deps webkit
 
       - name: Prepare test environment
         run: |
