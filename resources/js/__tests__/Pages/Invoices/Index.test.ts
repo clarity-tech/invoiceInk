@@ -126,7 +126,8 @@ const statusOptionsByTab = {
 
 const defaultProps = () => ({
     invoices: makePaginatedInvoices(),
-    filters: { type: null, status: null },
+    filters: { type: null, status: null, per_page: 25 },
+    pageSizes: { options: [10, 25, 50], default: 25 },
     statusOptionsByTab,
     aiDrafting: false,
 });

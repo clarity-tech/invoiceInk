@@ -49,6 +49,15 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class InvoiceController extends Controller
 {
+    /**
+     * Page sizes the list offers. Anything else in `per_page` -- a hand-edited
+     * URL, an old bookmark -- falls back to the default rather than letting a
+     * request page through thousands of documents at once.
+     */
+    private const LIST_PAGE_SIZES = [10, 25, 50];
+
+    private const LIST_DEFAULT_PAGE_SIZE = 25;
+
     public function __construct(
         private readonly InvoiceCreator $invoiceCreator,
         private readonly InvoiceNumberingServiceInterface $numberingService,
@@ -87,7 +96,7 @@ class InvoiceController extends Controller
         // alone overstates what is collectable on a part-paid document, and
         // without the overdue age an invoice months late is indistinguishable
         // from one sent yesterday, since "overdue" is not a status.
-        $invoices = $query->latest()->paginate(10)->withQueryString()
+        $invoices = $query->latest()->paginate($this->listPageSize($request))->withQueryString()
             ->through(fn (Invoice $invoice) => array_merge($invoice->toArray(), [
                 'remaining_balance' => $invoice->remaining_balance,
                 'is_overdue' => $invoice->isOverdue(),
@@ -101,6 +110,13 @@ class InvoiceController extends Controller
             'filters' => [
                 'type' => $type,
                 'status' => $status,
+                // The size actually used, so a rejected value does not linger
+                // in the picker.
+                'per_page' => $invoices->perPage(),
+            ],
+            'pageSizes' => [
+                'options' => self::LIST_PAGE_SIZES,
+                'default' => self::LIST_DEFAULT_PAGE_SIZE,
             ],
             // All three at once, so switching tabs can swap the filter's
             // options -- and clear a status the new tab does not have -- before
@@ -113,6 +129,24 @@ class InvoiceController extends Controller
             ],
             'aiDrafting' => InvoiceDraftBuilder::isAvailableFor($request->user()->currentTeam),
         ]);
+    }
+
+    /**
+     * The page size asked for, if it is one the list offers.
+     *
+     * A bad value is ignored the way a bad `type` filter is, not rejected: this
+     * is a GET for a list, and an error page is a worse answer to a stale
+     * bookmark than the default page size.
+     */
+    private function listPageSize(Request $request): int
+    {
+        $requested = $request->query('per_page');
+
+        if (is_string($requested) && ctype_digit($requested) && in_array((int) $requested, self::LIST_PAGE_SIZES, true)) {
+            return (int) $requested;
+        }
+
+        return self::LIST_DEFAULT_PAGE_SIZE;
     }
 
     /**
