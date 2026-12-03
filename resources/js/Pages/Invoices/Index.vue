@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
+import { Bell, Copy, Download } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
-import { DropdownMenu, DropdownMenuItem } from '@/Components/ui/dropdown-menu';
 import { formatDate } from '@/composables/useFormatDate';
 import { overdueLabel } from '@/composables/useOverdueLabel';
 import { usePermissions } from '@/composables/usePermissions';
@@ -160,41 +160,15 @@ function actionLabel(action: string, invoice: Invoice): string {
     return `${action} ${invoice.type} ${invoice.invoice_number}`;
 }
 
-interface RowAction {
-    text: string;
-    href: string;
-}
-
 /**
- * What a row's "⋯" menu holds. Duplicate opens a pre-filled create form, and
- * nothing is saved until that form is submitted; it needs "create". A reminder
- * needs "update" and an invoice that is out and still owed. It is offered here
- * whether or not the invoice is late yet -- its page drafts a gentle reminder
- * before the due date and an overdue notice after it -- while the visible
- * Remind button is kept for the rows that are actually overdue.
- *
- * Both go to a page, so both are links: cmd-, ctrl- and middle-click open
- * them in a new tab, as the Duplicate link on the row always did.
+ * A row action's tooltip, for the desktop's icon-only buttons. It repeats in
+ * words what the icon shows; the button's own aria-label is what a screen
+ * reader announces, so the tooltip is hidden from it. Shown on keyboard focus
+ * as well as hover, and anchored to the right edge so the last column cannot
+ * push it out of the table's scroll area.
  */
-function moreActions(invoice: Invoice): RowAction[] {
-    const items: RowAction[] = [];
-
-    if (can('create')) {
-        items.push({
-            text: 'Duplicate',
-            href: `/invoices/${invoice.id}/duplicate`,
-        });
-    }
-
-    if (invoice.can_remind && can('update')) {
-        items.push({
-            text: 'Send a reminder',
-            href: `/invoices/${invoice.id}?remind=1`,
-        });
-    }
-
-    return items;
-}
+const tooltipClass =
+    'pointer-events-none absolute right-0 bottom-full z-20 mb-1 hidden rounded-md bg-foreground px-2 py-1 text-xs font-medium whitespace-nowrap text-background shadow-sm md:group-focus-within/tip:block md:group-hover/tip:block';
 
 /**
  * Paginator labels arrive as markup ("&laquo; Previous", "1"). They are still
@@ -579,17 +553,20 @@ const tabs: { key: Tab; label: string }[] = [
                                     The PDF goes through the signed-in download
                                     route: the public one needs a signed share
                                     link, which a row does not carry.
+                                    An overdue row also offers a reminder, which
+                                    opens on the document's page.
 
-                                    The PDF is the one a row is chased for, so it
-                                    stays a word you can read at a glance;
-                                    Duplicate and reminders go behind "⋯". An
-                                    overdue row also shows Remind as a button,
-                                    which opens on the document's page. It comes
-                                    last and keeps its slot on a desktop when a
-                                    row has nothing to chase, so PDF and "⋯"
-                                    never move; on a phone, where a card's
-                                    actions start from the left, nothing follows
-                                    it to be pushed along.
+                                    On a desktop each action is an icon in a
+                                    slot of its own. As words they were a ragged
+                                    run of different widths, and on a phone,
+                                    where they start from the left, an overdue
+                                    card's extra "Remind" pushed PDF and
+                                    Duplicate along. Remind now comes last, and
+                                    on a desktop keeps its slot when a row has
+                                    nothing to chase, so nothing moves at either
+                                    width. A phone keeps the words beside the
+                                    icons: there is no hover to explain an icon,
+                                    and a card has room for them.
                                 -->
                                 <!-- Flush left on a phone: -ml-3 takes back
                                      the ghost buttons' own padding so their
@@ -597,54 +574,91 @@ const tabs: { key: Tab; label: string }[] = [
                                 <div
                                     class="-ml-3 flex items-center gap-1 md:ml-0 md:justify-end"
                                 >
-                                    <Button
-                                        as="a"
-                                        variant="ghost"
-                                        size="sm"
-                                        class="text-muted-foreground hover:text-foreground"
-                                        :href="download.url(invoice.id)"
-                                        :aria-label="`Download PDF of ${invoice.type} ${invoice.invoice_number}`"
-                                    >
-                                        PDF
-                                    </Button>
-                                    <DropdownMenu
-                                        v-if="moreActions(invoice).length > 0"
-                                        :label="`More actions for ${invoice.type} ${invoice.invoice_number}`"
-                                    >
-                                        <DropdownMenuItem
-                                            v-for="item in moreActions(invoice)"
-                                            :key="item.href"
-                                            :as="Link"
-                                            :href="item.href"
+                                    <span class="group/tip relative">
+                                        <Button
+                                            as="a"
+                                            variant="ghost"
+                                            size="sm"
+                                            class="text-muted-foreground hover:text-foreground md:size-8 md:px-0"
+                                            :href="download.url(invoice.id)"
+                                            :aria-label="`Download PDF of ${invoice.type} ${invoice.invoice_number}`"
                                         >
-                                            {{ item.text }}
-                                        </DropdownMenuItem>
-                                    </DropdownMenu>
-                                    <Button
+                                            <Download aria-hidden="true" />
+                                            <span class="md:hidden">PDF</span>
+                                        </Button>
+                                        <span
+                                            aria-hidden="true"
+                                            :class="tooltipClass"
+                                            >Download PDF</span
+                                        >
+                                    </span>
+                                    <!-- Opens a pre-filled create form; nothing
+                                         is saved until the user submits it. -->
+                                    <span
+                                        v-if="can('create')"
+                                        class="group/tip relative"
+                                    >
+                                        <Button
+                                            as="a"
+                                            variant="ghost"
+                                            size="sm"
+                                            class="text-muted-foreground hover:text-foreground md:size-8 md:px-0"
+                                            :href="`/invoices/${invoice.id}/duplicate`"
+                                            :aria-label="
+                                                actionLabel(
+                                                    'Duplicate',
+                                                    invoice,
+                                                )
+                                            "
+                                        >
+                                            <Copy aria-hidden="true" />
+                                            <span class="md:hidden"
+                                                >Duplicate</span
+                                            >
+                                        </Button>
+                                        <span
+                                            aria-hidden="true"
+                                            :class="tooltipClass"
+                                            >Duplicate</span
+                                        >
+                                    </span>
+                                    <span
                                         v-if="
                                             invoice.is_overdue &&
                                             invoice.can_remind &&
                                             can('update')
                                         "
-                                        :as="Link"
-                                        variant="ghost"
-                                        size="sm"
-                                        class="w-20 text-muted-foreground hover:text-foreground"
-                                        :href="`/invoices/${invoice.id}?remind=1`"
-                                        :aria-label="
-                                            actionLabel('Remind', invoice)
-                                        "
+                                        class="group/tip relative"
                                     >
-                                        Remind
-                                    </Button>
-                                    <!-- The empty slot, for someone who could
-                                         remind: for anyone else no row has
-                                         the button. -->
+                                        <Button
+                                            :as="Link"
+                                            variant="ghost"
+                                            size="sm"
+                                            class="text-muted-foreground hover:text-foreground md:size-8 md:px-0"
+                                            :href="`/invoices/${invoice.id}?remind=1`"
+                                            :aria-label="
+                                                actionLabel('Remind', invoice)
+                                            "
+                                        >
+                                            <Bell aria-hidden="true" />
+                                            <span class="md:hidden"
+                                                >Remind</span
+                                            >
+                                        </Button>
+                                        <span
+                                            aria-hidden="true"
+                                            :class="tooltipClass"
+                                            >Send a reminder</span
+                                        >
+                                    </span>
+                                    <!-- The empty slot. Only someone who
+                                         could remind needs it: for anyone
+                                         else no row has the bell. -->
                                     <span
                                         v-else-if="can('update')"
                                         aria-hidden="true"
                                         data-slot="remind-placeholder"
-                                        class="hidden w-20 md:block"
+                                        class="hidden size-8 md:block"
                                     />
                                 </div>
                             </td>

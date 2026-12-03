@@ -99,9 +99,9 @@ it('renders the invoice list actions without clipping at desktop width', functio
         // presence in the DOM does NOT prove they are un-clipped — the scrollWidth
         // guard below is what actually enforces that.
         ->assertSee('Actions')
-        ->assertSee('PDF')
-        // Duplicate sits behind the row's "⋯" menu.
-        ->assertVisible('button[aria-label="More actions for estimate CT-EST-001"]')
+        // Icons on a desktop, so found by the name each one is announced by.
+        ->assertVisible('a[aria-label="Download PDF of estimate CT-EST-001"]')
+        ->assertVisible('a[aria-label="Duplicate estimate CT-EST-001"]')
         // Moved to the document's own page, reached from the number.
         ->assertDontSee('Convert')
         ->assertDontSee('Delete')

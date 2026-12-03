@@ -1,15 +1,15 @@
 <?php
 
-use App\Models\Invoice;
 use App\Models\User;
 
 /**
- * A row keeps PDF as a word and puts Duplicate and reminders behind a "⋯"
- * menu; an overdue row also shows Remind, in a slot every row keeps. These
- * cover what only a real browser can show: where each control lands, and a
- * menu that has to escape the table's scroll area on its last rows.
+ * The row actions are icons in fixed slots on a desktop. As words they were a
+ * ragged run of different widths, and on a phone an overdue card's extra
+ * "Remind" pushed PDF and Duplicate along, so the same action sat somewhere
+ * different from one card to the next. These measure where each action
+ * actually lands, which a DOM or class assertion cannot see.
  */
-function seedRowActionsFixture(int $paid = 0): User
+function seedRowActionsFixture(): User
 {
     $user = User::factory()->withPersonalTeam()->create([
         'email' => 'invoice-list-row-actions@example.test',
@@ -20,10 +20,7 @@ function seedRowActionsFixture(int $paid = 0): User
         'setup_completed_at' => now(),
     ], [], $user);
 
-    $customer = createCustomerWithLocation([
-        'name' => 'Northwind Traders',
-        'emails' => [['name' => 'Accounts', 'email' => 'accounts@northwind.test']],
-    ], [], $organization);
+    $customer = createCustomerWithLocation(['name' => 'Northwind Traders'], [], $organization);
 
     createInvoiceWithItems([
         'invoice_number' => 'CT-INV-LATE',
@@ -37,20 +34,7 @@ function seedRowActionsFixture(int $paid = 0): User
         'status' => 'sent',
         'issued_at' => now()->subDays(2),
         'due_at' => now()->addDays(28),
-        'email_recipients' => [],
     ], null, $organization, $customer)->forceFill(['created_at' => now()->subMinute()])->saveQuietly();
-
-    // Older, settled documents below them, so the last row sits at the
-    // bottom of the table.
-    for ($i = 1; $i <= $paid; $i++) {
-        createInvoiceWithItems([
-            'invoice_number' => sprintf('CT-INV-PAID-%02d', $i),
-            'status' => 'paid',
-            'issued_at' => now()->subDays(60 + $i),
-            'due_at' => now()->subDays(30 + $i),
-            'amount_paid' => 11800,
-        ], null, $organization, $customer)->forceFill(['created_at' => now()->subMinutes(1 + $i)])->saveQuietly();
-    }
 
     return $user;
 }
@@ -61,29 +45,25 @@ function () {
 
     return Object.fromEntries(rows.map(row => {
         const number = row.querySelector('a').textContent.trim();
-        const place = (selector) => {
-            const el = row.querySelector(selector);
+        const place = (prefix) => {
+            const el = row.querySelector(`a[aria-label^="${prefix}"]`);
             if (!el) return null;
             const r = el.getBoundingClientRect();
             return { left: Math.round(r.left), width: Math.round(r.width) };
         };
 
-        return [number, {
-            pdf: place('a[aria-label^="Download PDF"]'),
-            more: place('button[aria-label^="More actions"]'),
-            remind: place('a[aria-label^="Remind"]'),
-        }];
+        return [number, { pdf: place('Download PDF'), duplicate: place('Duplicate'), remind: place('Remind') }];
     }));
 }
 JS;
 
-it('keeps PDF and the menu in the same place whether or not the row can be reminded', function () {
+it('keeps each row action in the same place whether or not the row can be reminded', function () {
     $this->actingAs(seedRowActionsFixture());
 
     $page = visit('/invoices')->assertNoJavaScriptErrors();
 
     // A phone matters as much as a desktop here: its actions start from the
-    // left, so a "Remind" in front of them pushed the rest along.
+    // left, so a "Remind" in front of them pushed PDF and Duplicate along.
     foreach ([[1440, 900], [390, 844]] as [$width, $height]) {
         $places = $page->resize($width, $height)->script(ROW_ACTIONS_JS);
 
@@ -93,112 +73,61 @@ it('keeps PDF and the menu in the same place whether or not the row can be remin
         expect($late['remind'])->not->toBeNull("no Remind at {$width}px")
             ->and($current['remind'])->toBeNull()
             ->and($current['pdf'])->toBe($late['pdf'], "PDF moved at {$width}px")
-            ->and($current['more'])->toBe($late['more'], "the menu moved at {$width}px");
+            ->and($current['duplicate'])->toBe($late['duplicate'], "Duplicate moved at {$width}px");
     }
+
+    // Icon-sized on a desktop, not word-sized.
+    $desktop = $page->resize(1440, 900)->script(ROW_ACTIONS_JS);
+    expect($desktop['CT-INV-LATE']['pdf']['width'])->toBeLessThanOrEqual(36);
 });
 
-it('opens the menu of the last row in full, above the row when there is no room below', function () {
-    $this->actingAs(seedRowActionsFixture(paid: 8));
-
-    $page = visit('/invoices')->resize(1440, 700);
-
-    // The last row's trigger at the very bottom of the window.
-    $page->script("() => document.querySelector('button[aria-label=\"More actions for invoice CT-INV-PAID-08\"]').scrollIntoView({ block: 'end' })");
-    $page->click('button[aria-label="More actions for invoice CT-INV-PAID-08"]');
-
-    $menu = $page->script(<<<'JS'
-    function () {
-        const trigger = document.querySelector('button[aria-label="More actions for invoice CT-INV-PAID-08"]');
-        const menu = document.querySelector('[role="menu"]');
-        if (!menu) return null;
-
-        const box = menu.getBoundingClientRect();
-        const region = document.querySelector('[aria-label="Invoices and estimates list"]');
-
-        return {
-            expanded: trigger.getAttribute('aria-expanded'),
-            above: box.bottom <= trigger.getBoundingClientRect().top,
-            onScreen: box.top >= 0 && box.bottom <= window.innerHeight && box.right <= window.innerWidth,
-            // What a click at each item's centre would land on: the item
-            // itself, not the table drawn over it or nothing at all.
-            reachable: Array.from(menu.querySelectorAll('[role="menuitem"]')).map(item => {
-                const r = item.getBoundingClientRect();
-                return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === item;
-            }),
-            focused: document.activeElement.textContent.trim(),
-            regionOverflow: region.scrollWidth - region.clientWidth,
-        };
-    }
-    JS);
-
-    expect($menu)->toBe([
-        'expanded' => 'true',
-        'above' => true,
-        'onScreen' => true,
-        'reachable' => [true],
-        'focused' => 'Duplicate',
-        'regionOverflow' => 0,
-    ]);
-
-    $page->keys('[role="menuitem"]', 'Escape');
-
-    expect($page->script(<<<'JS'
-    function () {
-        return {
-            open: !!document.querySelector('[role="menu"]'),
-            focus: document.activeElement.getAttribute('aria-label'),
-        };
-    }
-    JS))->toBe([
-        'open' => false,
-        'focus' => 'More actions for invoice CT-INV-PAID-08',
-    ]);
-});
-
-it('keeps the menu items real links, so they open in a new tab like the row did', function () {
-    $this->actingAs(seedRowActionsFixture());
-
-    $id = Invoice::where('invoice_number', 'CT-INV-CURRENT')->value('id');
-
-    $page = visit('/invoices')->resize(1440, 900)
-        ->click('button[aria-label="More actions for invoice CT-INV-CURRENT"]');
-
-    $items = $page->script(<<<'JS'
-    function () {
-        return Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]'))
-            .map(item => [item.textContent.trim(), item.tagName, item.getAttribute('href')]);
-    }
-    JS);
-
-    expect($items)->toBe([
-        ['Duplicate', 'A', "/invoices/{$id}/duplicate"],
-        ['Send a reminder', 'A', "/invoices/{$id}?remind=1"],
-    ]);
-});
-
-it('opens Duplicate from the menu with the keyboard alone', function () {
+it('names an icon in a tooltip on hover and on keyboard focus', function () {
     $this->actingAs(seedRowActionsFixture());
 
     $page = visit('/invoices')->resize(1440, 900);
 
-    $page->script("() => document.querySelector('button[aria-label=\"More actions for invoice CT-INV-CURRENT\"]').focus()");
-    $page->keys('button[aria-label="More actions for invoice CT-INV-CURRENT"]', 'Enter')
-        ->keys('[role="menuitem"]:has-text("Duplicate")', 'Enter')
-        ->waitForText('Reviewing a copy of CT-INV-CURRENT')
-        ->assertPathIs('/invoices/create')
-        ->assertNoJavaScriptErrors();
+    $tooltip = <<<'JS'
+    function () {
+        const link = document.querySelector('a[aria-label="Download PDF of invoice CT-INV-LATE"]');
+        const tip = link.parentElement.querySelector('[aria-hidden="true"]:not(svg)');
+        const region = document.querySelector('[aria-label="Invoices and estimates list"]');
+
+        return {
+            shown: getComputedStyle(tip).display !== 'none',
+            text: tip.textContent.trim(),
+            // Inside the table's scroll area, so it neither clips nor makes
+            // the table scroll sideways.
+            insideRegion: tip.getBoundingClientRect().right <= region.getBoundingClientRect().right,
+            regionOverflow: region.scrollWidth - region.clientWidth,
+        };
+    }
+    JS;
+
+    expect($page->script($tooltip)['shown'])->toBeFalse();
+
+    $page->hover('a[aria-label="Download PDF of invoice CT-INV-LATE"]');
+    expect($page->script($tooltip))->toMatchArray([
+        'shown' => true,
+        'text' => 'Download PDF',
+        'insideRegion' => true,
+    ])->and($page->script($tooltip)['regionOverflow'])->toBeLessThanOrEqual(1);
+
+    $page->hover('#status-filter');
+    $page->script("() => document.querySelector('a[aria-label=\"Download PDF of invoice CT-INV-LATE\"]').focus()");
+    expect($page->script($tooltip)['shown'])->toBeTrue();
 });
 
-it('reminds about an invoice that is not late yet from the menu', function () {
+it('keeps the words beside the icons on a phone', function () {
     $this->actingAs(seedRowActionsFixture());
 
-    // The row has no Remind button -- it is not overdue -- but the menu still
-    // offers one, and its page drafts a reminder rather than an overdue notice.
-    visit('/invoices')->resize(1440, 900)
-        ->assertMissing('a[aria-label="Remind invoice CT-INV-CURRENT"]')
-        ->click('button[aria-label="More actions for invoice CT-INV-CURRENT"]')
-        ->click('[role="menuitem"]:has-text("Send a reminder")')
-        ->waitForText('Email to Northwind Traders')
-        ->assertSee('accounts@northwind.test')
-        ->assertNoJavaScriptErrors();
+    $words = visit('/invoices')->resize(390, 844)->script(<<<'JS'
+    function () {
+        const row = Array.from(document.querySelectorAll('tbody tr'))
+            .find(r => r.textContent.includes('CT-INV-LATE'));
+
+        return Array.from(row.querySelectorAll('td:last-child a')).map(a => a.innerText.trim());
+    }
+    JS);
+
+    expect($words)->toBe(['PDF', 'Duplicate', 'Remind']);
 });
