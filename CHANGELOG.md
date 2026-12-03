@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.2](https://github.com/clarity-tech/invoiceInk/compare/v1.28.1...v1.28.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* a document is due, not overdue, on its due date ([d75024e](https://github.com/clarity-tech/invoiceInk/commit/d75024ec96d16059ff8222c5dad3c0a0f04529e7))
+
 ## [1.28.1](https://github.com/clarity-tech/invoiceInk/compare/v1.28.0...v1.28.1) (2026-12-03)
 
 
