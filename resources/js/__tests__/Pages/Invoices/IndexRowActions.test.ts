@@ -1,15 +1,12 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeInvoice } from '../../helpers';
 
-const { permissions, mockRouterGet } = vi.hoisted(() => ({
-    permissions: { list: ['*'] as string[] },
-    mockRouterGet: vi.fn(),
-}));
+const permissions = vi.hoisted(() => ({ list: ['*'] as string[] }));
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: { template: '<a><slot /></a>' },
-    router: { get: mockRouterGet },
+    router: { get: vi.fn() },
     usePage: () => ({
         props: {
             auth: {
@@ -25,8 +22,6 @@ vi.mock('@inertiajs/vue3', () => ({
 }));
 
 import InvoicesIndex from '@/Pages/Invoices/Index.vue';
-
-enableAutoUnmount(afterEach);
 
 const overdue = () =>
     makeInvoice({
@@ -47,18 +42,8 @@ const onTime = () =>
         can_remind: true,
     });
 
-const estimate = () =>
-    makeInvoice({
-        id: 3,
-        type: 'estimate',
-        invoice_number: 'EST-0001',
-        status: 'sent',
-        can_remind: false,
-    });
-
 function mountWith(invoices: ReturnType<typeof makeInvoice>[]) {
     return mount(InvoicesIndex, {
-        attachTo: document.body,
         props: {
             invoices: {
                 data: invoices,
@@ -77,7 +62,6 @@ function mountWith(invoices: ReturnType<typeof makeInvoice>[]) {
                 AppLayout: { template: '<div><slot /></div>' },
                 MoneyDisplay: { template: '<span />' },
                 StatusBadge: { template: '<span />' },
-                teleport: true,
             },
         },
     });
@@ -85,119 +69,91 @@ function mountWith(invoices: ReturnType<typeof makeInvoice>[]) {
 
 /** The action group of each row, as the slots it lays out. */
 function slots(wrapper: ReturnType<typeof mountWith>) {
-    return (
-        wrapper
-            .findAll('tbody tr')
-            .map(
-                (row) => row.findAll('td').at(-1)!.find('div').element.children,
-            )
-            // The teleport stub stands where a real <Teleport> leaves only a
-            // comment, so it is not a slot.
-            .map((children) =>
-                (Array.from(children) as HTMLElement[]).filter(
-                    (el) => el.tagName !== 'TELEPORT-STUB',
-                ),
-            )
-    );
-}
-
-function rowOf(wrapper: ReturnType<typeof mountWith>, number: string) {
     return wrapper
         .findAll('tbody tr')
-        .find((row) => row.text().includes(number))!;
+        .map((row) => row.findAll('td').at(-1)!.find('div').element.children)
+        .map((children) => Array.from(children) as HTMLElement[]);
 }
 
-describe('Invoices/Index row actions (PDF, a "⋯" menu, and Remind)', () => {
+describe('Invoices/Index row actions (icons in fixed slots)', () => {
     beforeEach(() => {
         permissions.list = ['*'];
-        mockRouterGet.mockClear();
-        document.body.innerHTML = '';
     });
 
-    it('keeps PDF a visible word on the signed-in download route', () => {
-        const wrapper = mountWith([estimate()]);
-        const pdf = rowOf(wrapper, 'EST-0001')
-            .findAll('a')
-            .find((a) => a.text() === 'PDF')!;
+    it('draws each action as an icon that keeps its document in its name', () => {
+        const wrapper = mountWith([overdue()]);
+        const cell = wrapper.find('tbody tr').findAll('td').at(-1)!;
 
-        expect(pdf.attributes('href')).toBe('/invoices/3/download');
-        expect(pdf.attributes('aria-label')).toBe(
-            'Download PDF of estimate EST-0001',
-        );
+        const actions = cell.findAll('a').map((a) => ({
+            label: a.attributes('aria-label'),
+            href: a.attributes('href'),
+            icon: a.find('svg').exists(),
+        }));
+
+        expect(actions).toEqual([
+            {
+                label: 'Download PDF of invoice INV-0001',
+                href: '/invoices/1/download',
+                icon: true,
+            },
+            {
+                label: 'Duplicate invoice INV-0001',
+                href: '/invoices/1/duplicate',
+                icon: true,
+            },
+            {
+                label: 'Remind invoice INV-0001',
+                href: '/invoices/1?remind=1',
+                icon: true,
+            },
+        ]);
     });
 
-    it('moves Duplicate behind "⋯", and the menu stays closed until asked', async () => {
-        const wrapper = mountWith([estimate()]);
-        const row = rowOf(wrapper, 'EST-0001');
-        const trigger = row.find(
-            'button[aria-label="More actions for estimate EST-0001"]',
-        );
+    it('names each icon in a tooltip that screen readers skip', () => {
+        const wrapper = mountWith([overdue()]);
+        const tips = wrapper
+            .find('tbody tr')
+            .findAll('[aria-hidden="true"]')
+            .filter((el) => el.element.tagName === 'SPAN')
+            .map((el) => el.text())
+            .filter(Boolean);
 
-        expect(trigger.attributes('aria-haspopup')).toBe('menu');
-        expect(trigger.attributes('aria-expanded')).toBe('false');
-        expect(wrapper.find('[role="menu"]').exists()).toBe(false);
-        expect(row.text()).not.toContain('Duplicate');
-
-        await trigger.trigger('click');
-
-        const items = wrapper.findAll('[role="menuitem"]');
-
-        // An estimate cannot be reminded about.
-        expect(items.map((item) => item.text())).toEqual(['Duplicate']);
-
-        // A real link to the duplicate form, as on the row before, so it can
-        // be opened in a new tab; nothing is posted.
-        expect(items[0].element.tagName).toBe('A');
-        expect(items[0].attributes('href')).toBe('/invoices/3/duplicate');
+        expect(tips).toEqual(['Download PDF', 'Duplicate', 'Send a reminder']);
     });
 
-    it('offers a reminder in the menu before the invoice is late, but the button only once it is', async () => {
-        const wrapper = mountWith([overdue(), onTime()]);
-
-        expect(
-            rowOf(wrapper, 'INV-0001')
-                .find('a[aria-label="Remind invoice INV-0001"]')
-                .exists(),
-        ).toBe(true);
-        expect(rowOf(wrapper, 'INV-0002').text()).not.toContain('Remind');
-
-        await rowOf(wrapper, 'INV-0002')
-            .find('button[aria-haspopup="menu"]')
-            .trigger('click');
-
-        const reminder = wrapper
-            .findAll('[role="menuitem"]')
-            .find((item) => item.text() === 'Send a reminder')!;
-
-        expect(reminder.element.tagName).toBe('A');
-        expect(reminder.attributes('href')).toBe('/invoices/2?remind=1');
-    });
-
-    it('keeps the Remind slot on a row with nothing to chase, so PDF and "⋯" line up', () => {
+    it('keeps the reminder slot on a row with nothing to chase, so the icons line up', () => {
+        // An invoice that is not yet overdue can be reminded from its own
+        // page, but the list only offers the shortcut once it is late.
         const [late, current] = slots(mountWith([overdue(), onTime()]));
 
         expect(late).toHaveLength(3);
         expect(current).toHaveLength(3);
-        expect(late[2].getAttribute('aria-label')).toBe(
-            'Remind invoice INV-0001',
-        );
+        expect(late[2].querySelector('a[aria-label^="Remind"]')).not.toBeNull();
         expect(current[2].dataset.slot).toBe('remind-placeholder');
-        // The same width as the button it stands in for.
-        expect(current[2].classList).toContain('w-20');
-        expect(late[2].classList).toContain('w-20');
-        // Reserved on a desktop only: on a phone nothing comes after it.
+        // Reserved on a desktop only: a phone card lists its actions from the
+        // left, where an empty first-or-last slot would just be a gap.
         expect(current[2].classList).toContain('hidden');
         expect(current[2].classList).toContain('md:block');
     });
 
-    it('leaves out the menu and the slot for someone who can only read', () => {
-        permissions.list = ['read'];
+    it('reserves no slot for someone who could never remind', () => {
+        permissions.list = ['read', 'create'];
 
-        const rows = slots(mountWith([overdue(), estimate()]));
+        const rows = slots(mountWith([overdue(), onTime()]));
 
-        // Just the PDF on every row.
+        expect(rows.map((row) => row.length)).toEqual([2, 2]);
         expect(
-            rows.map((row) => row.map((el) => el.textContent?.trim())),
-        ).toEqual([['PDF'], ['PDF']]);
+            rows.flat().some((el) => el.dataset.slot === 'remind-placeholder'),
+        ).toBe(false);
+    });
+
+    it('keeps the words beside the icons on a phone, where there is no hover', () => {
+        const wrapper = mountWith([overdue()]);
+        const words = wrapper
+            .find('tbody tr')
+            .findAll('a span.md\\:hidden')
+            .map((el) => el.text());
+
+        expect(words).toEqual(['PDF', 'Duplicate', 'Remind']);
     });
 });
