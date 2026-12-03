@@ -1,9 +1,11 @@
 <?php
 
+use App\Contracts\Services\PdfServiceInterface;
 use App\Models\Customer;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\User;
+use App\ValueObjects\CustomerStatement;
 
 /**
  * The customer detail page owns editing and the full location lifecycle. Before it
@@ -165,4 +167,39 @@ it('edits a customer from the detail page', function () {
         ->waitForText('After Rename Ltd');
 
     expect($customer->fresh()->name)->toBe('After Rename Ltd');
+});
+
+it('downloads a statement for the financial year from the detail page', function () {
+    $this->travelTo('2026-12-04 10:00:00');
+
+    $user = User::factory()->withPersonalTeam()->create([
+        'email' => 'customer-detail-statement@example.test',
+    ]);
+
+    $org = detailPageOrganization($user);
+    $customer = createCustomerWithLocation(['name' => 'Northwind Traders', 'currency' => 'INR'], [], $org);
+    createInvoiceWithItems(['status' => 'sent', 'currency' => 'USD', 'issued_at' => '2026-11-01'], null, $org, $customer);
+
+    // Gotenberg is not part of the browser run; the PDF itself is covered by
+    // CustomerStatementTest. This checks the dialog asks for the right one.
+    $this->mock(PdfServiceInterface::class)
+        ->shouldReceive('downloadStatementPdf')
+        ->andReturnUsing(fn (CustomerStatement $statement) => response('%PDF-1.4')
+            ->header('Content-Type', 'application/pdf')
+            ->header('X-Statement', "{$statement->currency->value} {$statement->from->toDateString()} {$statement->to->toDateString()}"));
+
+    $this->actingAs($user);
+
+    $page = visit("/customers/{$customer->id}")
+        ->click('button:has-text("Statement")')
+        ->waitForText('Statement of account')
+        ->assertNoJavaScriptErrors()
+        ->assertValue('input[name="from"]', '2026-04-01')
+        ->assertValue('input[name="to"]', '2026-12-04')
+        ->click('button:has-text("Last financial year")')
+        ->select('select[name="currency"]', 'USD')
+        ->assertScript(
+            "async () => (await fetch(document.querySelector('a[download]').href)).headers.get('X-Statement')",
+            'USD 2025-04-01 2026-03-31',
+        );
 });

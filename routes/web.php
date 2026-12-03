@@ -6,6 +6,7 @@ use App\Http\Controllers\CurrentUserController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerReminderController;
 use App\Http\Controllers\CustomerReminderDraftController;
+use App\Http\Controllers\CustomerStatementController;
 use App\Http\Controllers\CustomerTermsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmailTemplateController;
@@ -140,6 +141,7 @@ Route::middleware([
         Route::post('customers/{customer}/send-reminder', [CustomerReminderController::class, 'store'])->name('customers.send-reminder');
         Route::post('customers/{customer}/reminder-draft', [CustomerReminderDraftController::class, 'store'])->middleware('throttle:email-drafts')->name('customers.reminder-draft');
         Route::get('customers/{customer}/terms', [CustomerTermsController::class, 'show'])->whereNumber('customer')->name('customers.terms');
+        Route::get('customers/{customer}/statement', [CustomerStatementController::class, 'show'])->whereNumber('customer')->name('customers.statement');
 
         // Invoice management routes
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');

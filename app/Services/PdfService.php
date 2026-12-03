@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\Services\PdfServiceInterface;
 use App\Models\Invoice;
+use App\ValueObjects\CustomerStatement;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
@@ -37,6 +38,19 @@ class PdfService implements PdfServiceInterface
         $estimate->load(['items', 'organizationLocation', 'customerLocation']);
 
         return $this->renderDocument('pdf.estimate', ['estimate' => $estimate], "estimate-{$estimate->invoice_number}");
+    }
+
+    /**
+     * Generate PDF for a customer's statement of account. It goes through the
+     * same two passes as an invoice: a long statement runs to several pages,
+     * and its footer is pinned to the bottom of the last.
+     */
+    public function generateStatementPdf(CustomerStatement $statement): string
+    {
+        $statement->organization->loadMissing('primaryLocation');
+        $statement->customer->loadMissing('primaryLocation');
+
+        return $this->renderDocument('pdf.statement', ['statement' => $statement], $statement->filename());
     }
 
     /**
@@ -179,6 +193,16 @@ class PdfService implements PdfServiceInterface
         return response($pdfContent)
             ->header('Content-Type', 'application/pdf')
             ->header('Content-Disposition', "attachment; filename=\"{$filename}\"");
+    }
+
+    /**
+     * Download PDF for a customer's statement of account
+     */
+    public function downloadStatementPdf(CustomerStatement $statement): Response
+    {
+        return response($this->generateStatementPdf($statement))
+            ->header('Content-Type', 'application/pdf')
+            ->header('Content-Disposition', "attachment; filename=\"{$statement->filename()}\"");
     }
 
     /**

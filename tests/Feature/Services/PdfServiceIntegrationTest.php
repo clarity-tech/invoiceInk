@@ -1,5 +1,7 @@
 <?php
 
+use App\Currency;
+use App\Services\CustomerStatements;
 use App\Services\PdfService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -178,6 +180,35 @@ test('renders estimates through the same single pass', function (int $pages, int
     'one page' => [1, 1, '100vh'],
     'three pages' => [3, 2, '300vh'],
 ]);
+
+// A statement of account runs to several pages more often than an invoice:
+// a year of invoices and payments. Its footer is pinned the same way.
+test('renders a long statement again across the pages the first pass came to', function () {
+    Config::set('services.gotenberg.enabled', true);
+    Config::set('services.gotenberg.url', 'http://gotenberg:3000');
+
+    Http::fake([
+        'gotenberg:3000/forms/chromium/convert/html' => Http::sequence()
+            ->push(fakeGotenbergPdf(3, 'first'), 200)
+            ->push(fakeGotenbergPdf(3, 'final'), 200),
+    ]);
+
+    $organization = createOrganizationWithLocation();
+    $customer = createCustomerWithLocation(['name' => 'Northwind Traders'], [], $organization);
+    $statement = app(CustomerStatements::class)->build($customer, Currency::INR, now()->subYear(), now());
+
+    $pdf = $this->pdfService->generateStatementPdf($statement);
+
+    expect($pdf)->toBe(fakeGotenbergPdf(3, 'final'));
+    Http::assertSentCount(2);
+
+    [$first, $final] = array_map(fn (array $pair) => sentDocumentHtml($pair[0]), Http::recorded()->all());
+
+    expect($first)->toContain('min-height: 100vh')
+        ->and($first)->toContain('<div class="doc-bottom-reserve">')
+        ->and($final)->toContain('min-height: 300vh')
+        ->and($final)->toContain('Northwind Traders');
+});
 
 test('keeps an invisible copy of the footer in the flow on a pinned render', function () {
     $invoice = createInvoiceWithItems([

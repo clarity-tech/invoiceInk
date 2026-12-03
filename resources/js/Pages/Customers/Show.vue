@@ -24,8 +24,10 @@ import type {
     Contact,
     Customer,
     CustomerReminderDraft,
+    CustomerStatementOptions,
     Location,
 } from '@/types';
+import StatementAction from './Partials/StatementAction.vue';
 
 const { can } = usePermissions();
 
@@ -52,6 +54,7 @@ const props = defineProps<{
     promptLocation?: boolean;
     /** Null when nothing is owed. */
     reminder: CustomerReminderDraft | null;
+    statement: CustomerStatementOptions;
 }>();
 
 // The edit form (libphonenumber) and the reminder (the email editor) load on
@@ -231,6 +234,10 @@ const showArchived = ref(false);
                     <AiDraftButton
                         v-if="canDraftWithAi"
                         :customer="{ id: customer.id, name: customer.name }"
+                    />
+                    <StatementAction
+                        :customer-id="customer.id"
+                        :options="statement"
                     />
                     <button
                         v-if="can('update')"

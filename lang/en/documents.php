@@ -130,6 +130,51 @@ return [
         'debit_note' => 'Debit Note',
     ],
 
+    'statement' => [
+        'title' => 'Statement of Account',
+        'title_upper' => 'STATEMENT OF ACCOUNT',
+        'period' => ':from to :to',
+        'to' => 'To',
+        'account_summary' => 'Account Summary',
+        'opening_balance' => 'Opening Balance',
+        'invoiced' => 'Invoiced',
+        'received' => 'Received',
+        'balance_due' => 'Balance Due',
+        'credit_balance' => 'Credit Balance',
+        'amounts_in' => 'All amounts in :currency',
+        'no_activity' => 'No invoices or payments in this period.',
+        'footer' => 'This is a computer-generated statement. No signature required.',
+        'columns' => [
+            'date' => 'Date',
+            'transaction' => 'Transaction',
+            'details' => 'Details',
+            'debit' => 'Amount',
+            'credit' => 'Payments',
+            'balance' => 'Balance',
+        ],
+        'entries' => [
+            'invoice' => 'Invoice',
+            'payment' => 'Payment received',
+            'tds' => 'TDS withheld',
+        ],
+        'details' => [
+            'due' => 'Due :date',
+            'net_of_tds' => 'Net of TDS :amount',
+            'tds_section' => 'Section :section',
+        ],
+    ],
+
+    // The values the payment dialog stores, as a document names them.
+    'payment_methods' => [
+        'bank_transfer' => 'Bank Transfer',
+        'cash' => 'Cash',
+        'cheque' => 'Cheque',
+        'upi' => 'UPI',
+        'credit_card' => 'Credit Card',
+        'paypal' => 'PayPal',
+        'other' => 'Other',
+    ],
+
     'placeholders' => [
         'select_customer' => 'Select a customer...',
         'select_organization' => 'Select an organization...',
