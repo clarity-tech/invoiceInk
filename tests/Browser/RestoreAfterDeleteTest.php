@@ -69,9 +69,10 @@ it('brings a customer row back after the list removed it optimistically', functi
     $page = visit('/customers')->waitForText('Northwind Traders');
 
     $page->assertSee('(11 total)')
-        ->click('tbody tr:has-text("Northwind Traders") button:has-text("Delete")')
-        ->waitForText('Delete Customer')
-        ->click('[role=dialog] button:has-text("Delete")')
+        ->click('[aria-label="More actions for Northwind Traders"]')
+        ->click('[role=menuitem]:has-text("Move to trash")')
+        ->waitForText('Northwind Traders moves to Trash')
+        ->click('[role=dialog] button:has-text("Move to trash")')
         ->waitForText('Northwind Traders moved to Trash.')
         ->assertScript(rowsMentioning('Northwind Traders'), 0)
         // Ten left fit on one page, so the pager is gone.

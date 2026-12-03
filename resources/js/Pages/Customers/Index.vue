@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Link, useForm, router } from '@inertiajs/vue3';
 import { Loader2, MessageCircle, Trash2 } from 'lucide-vue-next';
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import { customerFormDialog } from '@/Components/lazyDialogs';
+import { DropdownMenu, DropdownMenuItem } from '@/Components/ui/dropdown-menu';
 import { useLazyDialog } from '@/composables/useLazyDialog';
 import { formatLocationSummary } from '@/composables/useLocationFormat';
 import { usePermissions } from '@/composables/usePermissions';
@@ -98,7 +99,6 @@ onUnmounted(() => {
 });
 
 const showForm = ref(false);
-const editingCustomer = ref<Customer | null>(null);
 
 // The form's phone field carries libphonenumber, so it loads on first use
 // rather than with the listing. See useLazyDialog.
@@ -117,7 +117,6 @@ const form = useForm({
 
 function openCreate() {
     formDialog.open(() => {
-        editingCustomer.value = null;
         form.reset();
         form.contacts = [{ name: '', email: '' }];
         form.clearErrors();
@@ -125,42 +124,17 @@ function openCreate() {
     }, 'create');
 }
 
-function openEdit(customer: Customer) {
-    formDialog.open(() => {
-        editingCustomer.value = customer;
-        form.name = customer.name;
-        form.phone = customer.phone ?? '';
-        form.phone_country = customer.phone_country ?? '';
-        form.currency = customer.currency ?? 'INR';
-        form.place_of_supply = customer.place_of_supply ?? '';
-        form.gst_treatment = customer.gst_treatment ?? 'domestic';
-        form.contacts = customer.emails?.length
-            ? [...customer.emails]
-            : [{ name: '', email: '' }];
-        form.clearErrors();
-        showForm.value = true;
-    }, customer.id);
-}
-
+// Editing happens on the customer's own page, which the name links to.
 function submitCustomer() {
-    if (editingCustomer.value) {
-        form.put(`/customers/${editingCustomer.value.id}`, {
-            preserveScroll: true,
-            onSuccess: () => {
-                showForm.value = false;
-            },
-        });
-    } else {
-        form.post('/customers', {
-            // Creating redirects to the new customer's detail page so the
-            // "now add a location" prompt is actionable. Scroll is only worth
-            // preserving when validation sends us back to this same listing.
-            preserveScroll: 'errors',
-            onSuccess: () => {
-                showForm.value = false;
-            },
-        });
-    }
+    form.post('/customers', {
+        // Creating redirects to the new customer's detail page so the
+        // "now add a location" prompt is actionable. Scroll is only worth
+        // preserving when validation sends us back to this same listing.
+        preserveScroll: 'errors',
+        onSuccess: () => {
+            showForm.value = false;
+        },
+    });
 }
 
 function cancelForm() {
@@ -175,6 +149,15 @@ function confirmDelete(customer: Customer) {
     customerToDelete.value = customer;
     confirmingDelete.value = true;
 }
+
+/**
+ * Names the customer, because the menu that opened the dialog is gone by now
+ * and nothing else on screen says which row is about to go.
+ */
+const trashMessage = computed(
+    () =>
+        `${customerToDelete.value?.name ?? 'This customer'} moves to Trash, where you can restore them. Deleting a customer for good is a separate step taken from there.`,
+);
 
 const deleting = ref(false);
 
@@ -312,27 +295,19 @@ function otherLocations(customer: ListedCustomer): string {
                             class="relative inline-block transform overflow-hidden rounded-lg bg-card text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl sm:align-middle"
                             role="dialog"
                             aria-modal="true"
-                            :aria-label="
-                                editingCustomer
-                                    ? 'Edit Customer'
-                                    : 'Add Customer'
-                            "
+                            aria-label="Add Customer"
                         >
                             <div class="bg-card px-4 pt-5 pb-4 sm:p-6">
                                 <h3
                                     class="mb-4 text-lg leading-6 font-medium text-foreground"
                                 >
-                                    {{
-                                        editingCustomer
-                                            ? 'Edit Customer'
-                                            : 'Add Customer'
-                                    }}
+                                    Add Customer
                                 </h3>
                                 <CustomerForm
                                     :form="form"
                                     :currencies="currencies"
                                     :countries="countries"
-                                    :is-editing="!!editingCustomer"
+                                    :is-editing="false"
                                     :default-country="
                                         defaultPhoneCountry ?? 'US'
                                     "
@@ -537,36 +512,35 @@ function otherLocations(customer: ListedCustomer): string {
                                     </div>
                                 </td>
                                 <td
-                                    class="col-start-2 row-start-1 text-right text-sm whitespace-nowrap md:px-4 md:py-4"
+                                    class="col-start-2 row-start-1 text-sm whitespace-nowrap md:px-4 md:py-4"
                                 >
-                                    <button
-                                        v-if="can('update')"
-                                        type="button"
-                                        class="mr-3 cursor-pointer text-primary hover:text-primary-soft-foreground"
-                                        :aria-busy="
-                                            formDialog.opening === customer.id
-                                        "
-                                        v-on="formDialog.intent"
-                                        @click="openEdit(customer)"
+                                    <!--
+                                        Moving the customer to trash sits
+                                        behind the menu rather than on every
+                                        row. Editing happens on the
+                                        customer's page, which the name links
+                                        to. The negative margin keeps the
+                                        larger tap target from making each
+                                        row taller.
+                                    -->
+                                    <div
+                                        class="-my-2 -mr-2 flex items-center justify-end gap-0.5 md:-my-1.5"
                                     >
-                                        <Loader2
-                                            v-if="
-                                                formDialog.opening ===
-                                                customer.id
-                                            "
-                                            class="mr-1 inline size-3.5 animate-spin align-[-2px]"
-                                            aria-hidden="true"
-                                        />
-                                        Edit
-                                    </button>
-                                    <button
-                                        v-if="can('delete')"
-                                        type="button"
-                                        class="cursor-pointer text-destructive hover:text-destructive-soft-foreground"
-                                        @click="confirmDelete(customer)"
-                                    >
-                                        Delete
-                                    </button>
+                                        <DropdownMenu
+                                            v-if="can('delete')"
+                                            :label="`More actions for ${customer.name}`"
+                                        >
+                                            <DropdownMenuItem
+                                                variant="destructive"
+                                                @select="
+                                                    confirmDelete(customer)
+                                                "
+                                            >
+                                                <Trash2 aria-hidden="true" />
+                                                Move to trash
+                                            </DropdownMenuItem>
+                                        </DropdownMenu>
+                                    </div>
                                 </td>
                             </tr>
                         </template>
@@ -727,13 +701,13 @@ function otherLocations(customer: ListedCustomer): string {
             </p>
         </div>
 
-        <!-- Delete Confirmation -->
+        <!-- Move to trash confirmation -->
         <ConfirmationModal
             :restore-focus-to="listRegion"
             :show="confirmingDelete"
-            title="Delete Customer"
-            message="Delete this customer? You can restore them from Trash later."
-            confirm-label="Delete"
+            title="Move to trash"
+            :message="trashMessage"
+            confirm-label="Move to trash"
             :destructive="true"
             @confirm="deleteCustomer"
             @cancel="confirmingDelete = false"

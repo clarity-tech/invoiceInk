@@ -75,8 +75,7 @@ it('renders the customer list actions without clipping at desktop width', functi
         // Confirms the action set renders at all. Note: presence in the DOM does NOT
         // prove the actions are un-clipped — the scrollWidth guard below does that.
         ->assertSee('Actions')
-        ->assertSee('Edit')
-        ->assertSee('Delete')
+        ->assertVisible('[aria-label="More actions for Riverbend Institute of Medical Sciences Limited"]')
         ->assertSee('Riverbend Institute of Medical Sciences Limited')
         // The zero-location customer is still listed; managing its locations
         // happens on the detail page the name links to.
@@ -190,4 +189,45 @@ it('lays each customer out as a card on a phone, with nothing scrolled out of re
     expect($layout['headerShown'])->toBeFalse();
     expect($layout['cards'])->toBe(2);
     expect($layout['controlsOffScreen'])->toBe([]);
+});
+
+it('opens the row menu in full on the last row, outside the scrolling table', function () {
+    // The table sits in an overflow-x-auto container, which clips anything
+    // positioned inside it. A menu opened from the last row hangs below the
+    // container's bottom edge, so it would be cut off unless it is rendered
+    // outside the table. The guard is that the menu is the element actually
+    // under its own bottom edge, the part that would be cut off, at both
+    // widths.
+    $user = User::factory()->withPersonalTeam()->create([
+        'email' => 'customer-list-menu@example.test',
+    ]);
+
+    $org = createOrganizationWithLocation([
+        'country_code' => 'IN',
+        'setup_completed_at' => now(),
+    ], [], $user);
+
+    createCustomerWithLocation(['name' => 'Lakeside Clinic'], [], $org);
+    createCustomerWithLocation(['name' => 'Northwind Traders'], [], $org);
+
+    $this->actingAs($user);
+
+    $menuIsUncut = <<<'JS'
+    function () {
+        const menu = document.querySelector('[role="menu"]');
+        if (!menu) { return false; }
+        const r = menu.getBoundingClientRect();
+        const onScreen = r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+        return onScreen && menu.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 2));
+    }
+    JS;
+
+    foreach ([[1440, 900], [390, 844]] as [$width, $height]) {
+        $page = visit('/customers')->resize($width, $height);
+
+        $page->click('tbody tr:last-child [aria-haspopup=menu]')
+            ->assertVisible('[role=menu]')
+            ->assertScript($menuIsUncut)
+            ->assertNoJavaScriptErrors();
+    }
 });
