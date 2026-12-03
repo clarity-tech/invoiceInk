@@ -152,11 +152,13 @@ it('names every row action with the document it acts on', function () {
     // Without these, a list of 10 documents renders 10 identical "PDF" links
     // with nothing to tell them apart in a screen reader's element list.
     //
-    // Two actions, not six: opening, editing, sending, converting and deleting
-    // all act on one document, so they moved to that document's page.
+    // Two controls, not six: opening, editing, sending, converting and
+    // deleting all act on one document, so they moved to that document's page,
+    // and Duplicate sits behind the "⋯" menu, which is named for its document
+    // too.
     expect($labels)->toBe([
         ['text' => 'PDF', 'label' => 'Download PDF of estimate CT-EST-001'],
-        ['text' => 'Duplicate', 'label' => 'Duplicate estimate CT-EST-001'],
+        ['text' => '', 'label' => 'More actions for estimate CT-EST-001'],
     ]);
 });
 
