@@ -231,6 +231,23 @@ class OrganizationController extends Controller
         return back()->with('message', __('messages.notifications.organization_updated'));
     }
 
+    /**
+     * The terms new invoices and estimates start with. Saving them changes no
+     * existing document.
+     */
+    public function updateTerms(Request $request, Organization $organization): RedirectResponse
+    {
+        $this->authorizeAccess($request, $organization);
+
+        $validated = $request->validate([
+            'default_terms' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $organization->update(['default_terms' => $validated['default_terms'] ?? null]);
+
+        return back()->with('message', __('messages.notifications.organization_updated'));
+    }
+
     public function uploadLogo(Request $request, Organization $organization, SvgSanitizer $svgSanitizer): RedirectResponse
     {
         $this->authorizeAccess($request, $organization);

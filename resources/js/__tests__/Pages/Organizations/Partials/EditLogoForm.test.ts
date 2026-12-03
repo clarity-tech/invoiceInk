@@ -63,6 +63,7 @@ function makeOrg(overrides = {}) {
         registration_number: null,
         website: null,
         notes: null,
+        default_terms: null,
         ai_drafting_enabled: false,
         bank_details: null,
         logo_url: null,

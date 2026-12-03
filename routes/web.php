@@ -6,6 +6,7 @@ use App\Http\Controllers\CurrentUserController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerReminderController;
 use App\Http\Controllers\CustomerReminderDraftController;
+use App\Http\Controllers\CustomerTermsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\InvoiceController;
@@ -116,6 +117,7 @@ Route::middleware([
         Route::put('/organizations/{organization}', [OrganizationController::class, 'update'])->name('organizations.update');
         Route::put('/organizations/{organization}/location', [OrganizationController::class, 'updateLocation'])->name('organizations.update-location');
         Route::put('/organizations/{organization}/bank-details', [OrganizationController::class, 'updateBankDetails'])->name('organizations.update-bank-details');
+        Route::put('/organizations/{organization}/terms', [OrganizationController::class, 'updateTerms'])->name('organizations.update-terms');
         Route::post('/organizations/{organization}/logo', [OrganizationController::class, 'uploadLogo'])->name('organizations.upload-logo');
         Route::delete('/organizations/{organization}/logo', [OrganizationController::class, 'removeLogo'])->name('organizations.remove-logo');
         Route::delete('/organizations/{organization}', [OrganizationController::class, 'destroy'])->name('organizations.destroy');
@@ -135,6 +137,7 @@ Route::middleware([
         Route::post('customers/{customer}/primary-location/{location}', [CustomerController::class, 'setPrimaryLocation'])->name('customers.primary-location');
         Route::post('customers/{customer}/send-reminder', [CustomerReminderController::class, 'store'])->name('customers.send-reminder');
         Route::post('customers/{customer}/reminder-draft', [CustomerReminderDraftController::class, 'store'])->middleware('throttle:email-drafts')->name('customers.reminder-draft');
+        Route::get('customers/{customer}/terms', [CustomerTermsController::class, 'show'])->whereNumber('customer')->name('customers.terms');
 
         // Invoice management routes
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');

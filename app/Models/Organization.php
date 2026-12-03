@@ -60,6 +60,7 @@ class Organization extends Model implements HasMedia
         'website',
         'currency',
         'notes',
+        'default_terms',
         'bank_details',
         'primary_location_id',
         'custom_domain',

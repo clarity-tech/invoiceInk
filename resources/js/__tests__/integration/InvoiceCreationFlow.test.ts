@@ -15,6 +15,7 @@ const { mockPost, mockPut, mockRouterGet } = vi.hoisted(() => ({
 }));
 
 vi.mock('@inertiajs/vue3', () => ({
+    useHttp: () => ({ get: () => Promise.resolve() }),
     useForm: (initial: Record<string, unknown>) => {
         const data = { ...initial };
         return new Proxy(data, {

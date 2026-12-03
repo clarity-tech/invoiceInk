@@ -25,6 +25,8 @@ const props = defineProps<{
     contacts: Contact[];
     suggestions: Contact[];
     attachments: InvoiceAttachment[];
+    /** Where prefilled terms came from, until they are edited. */
+    termsHint?: string;
 }>();
 
 const form = inject(InvoiceFormKey)!;
@@ -73,6 +75,7 @@ function removeExistingAttachment(id: number) {
 
                 <Field
                     label="Terms &amp; Conditions"
+                    :hint="termsHint"
                     :error="form.errors.terms"
                     v-slot="{ id, describedBy, invalid }"
                 >

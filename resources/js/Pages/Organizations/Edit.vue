@@ -7,6 +7,7 @@ import {
     Landmark,
     Image,
     Hash,
+    ScrollText,
     Users,
 } from 'lucide-vue-next';
 import {
@@ -22,6 +23,7 @@ import EditLocationForm from './Partials/EditLocationForm.vue';
 import EditBankDetailsForm from './Partials/EditBankDetailsForm.vue';
 import EditLogoForm from './Partials/EditLogoForm.vue';
 import EditNumberingForm from './Partials/EditNumberingForm.vue';
+import EditTermsForm from './Partials/EditTermsForm.vue';
 import TeamMemberManager from '../Teams/Partials/TeamMemberManager.vue';
 import type { Organization, CountryInfo } from './types';
 import type { InvoiceNumberingSeries } from '@/types';
@@ -83,6 +85,7 @@ const tabs: { key: string; label: string; icon: Component }[] = [
     { key: 'bank', label: 'Bank Details', icon: Landmark },
     { key: 'logo', label: 'Logo', icon: Image },
     { key: 'numbering', label: 'Numbering', icon: Hash },
+    { key: 'terms', label: 'Terms', icon: ScrollText },
     { key: 'members', label: 'Members', icon: Users },
 ];
 
@@ -176,6 +179,10 @@ function switchTab(key: string) {
                         :organization-id="organization.id"
                         :series="numberingSeries"
                         :reset-frequency-options="resetFrequencyOptions"
+                    />
+                    <EditTermsForm
+                        v-else-if="currentTab === 'terms'"
+                        :organization="organization"
                     />
                     <TeamMemberManager
                         v-else-if="currentTab === 'members'"
