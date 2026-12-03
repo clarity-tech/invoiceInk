@@ -29,6 +29,7 @@ type Filters = {
     overdue: boolean;
     outstanding: boolean;
     paid: string | null;
+    search?: string | null;
     sort?: 'number' | 'total' | 'issued' | 'due' | null;
     direction?: 'asc' | 'desc' | null;
     per_page?: number;
@@ -187,6 +188,32 @@ describe('Invoices/Index summary strip', () => {
                 'overdue',
             ).attributes('aria-current'),
         ).toBe('true');
+    });
+
+    it('clears a search when opening a figure, and does not mark one under a search', async () => {
+        const wrapper = mountWith({ customer: 7, search: 'northwind' });
+
+        await figure(wrapper, 'overdue').trigger('click');
+
+        expect(mockRouterGet).toHaveBeenLastCalledWith(
+            '/invoices',
+            { type: 'invoice', overdue: '1' },
+            expect.any(Object),
+        );
+        expect(
+            (wrapper.find('#invoice-search').element as HTMLInputElement).value,
+        ).toBe('');
+
+        expect(
+            figure(
+                mountWith({
+                    type: 'invoice',
+                    overdue: true,
+                    search: 'northwind',
+                }),
+                'overdue',
+            ).attributes('aria-current'),
+        ).toBeUndefined();
     });
 
     it('keeps the toggles when the page size changes', async () => {
