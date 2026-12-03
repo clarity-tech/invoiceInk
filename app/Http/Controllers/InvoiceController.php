@@ -28,6 +28,7 @@ use App\Services\PaymentService;
 use App\Services\TdsTcsCalculator;
 use App\Support\EmailRecipients;
 use App\Support\InvoiceListFilters;
+use App\Support\InvoiceListSort;
 use App\ValueObjects\ContactCollection;
 use App\ValueObjects\InvoiceInput;
 use App\ValueObjects\InvoiceLineInput;
@@ -96,12 +97,15 @@ class InvoiceController extends Controller
         $listFilters = InvoiceListFilters::fromRequest($request, $request->user()->currentTeam);
         $listFilters->apply($query);
 
+        $sort = InvoiceListSort::fromRequest($request);
+        $sort->apply($query);
+
         // `remaining_balance` is an accessor and `is_overdue` is derived, so
         // neither is serialised by default. The list needs both per row: Total
         // alone overstates what is collectable on a part-paid document, and
         // without the overdue age an invoice months late is indistinguishable
         // from one sent yesterday, since "overdue" is not a status.
-        $invoices = $query->latest()->paginate($this->listPageSize($request))->withQueryString()
+        $invoices = $query->paginate($this->listPageSize($request))->withQueryString()
             ->through(fn (Invoice $invoice) => array_merge($invoice->toArray(), [
                 'remaining_balance' => $invoice->remaining_balance,
                 'is_overdue' => $invoice->isOverdue(),
@@ -116,6 +120,7 @@ class InvoiceController extends Controller
                 'type' => $type,
                 'status' => $status,
                 ...$listFilters->toArray(),
+                ...$sort->toArray(),
                 // The size actually used, so a rejected value does not linger
                 // in the picker.
                 'per_page' => $invoices->perPage(),
