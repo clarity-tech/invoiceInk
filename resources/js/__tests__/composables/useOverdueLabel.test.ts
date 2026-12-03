@@ -10,15 +10,31 @@ describe('overdueLabel', () => {
         expect(overdueLabel({ days_overdue: 1 })).toBe('Overdue by 1 day');
     });
 
-    // The case the detail page's own copy of this did not have: it counted the
-    // days unconditionally, so a document that fell due today read "Overdue by
-    // 0 days".
-    it('names the day instead of counting nought of them', () => {
-        expect(overdueLabel({ days_overdue: 0 })).toBe('Overdue today');
+    // On its due date a document is not late yet. This used to read "Overdue
+    // today", in red, from 05:30 in India on the day the payment was due.
+    it('says due today on the due date, not overdue', () => {
+        expect(overdueLabel({ days_overdue: null, is_due_today: true })).toBe(
+            'Due today',
+        );
     });
 
-    it('treats an unreported count as today rather than printing it', () => {
-        expect(overdueLabel({ days_overdue: null })).toBe('Overdue today');
-        expect(overdueLabel({})).toBe('Overdue today');
+    it('never calls nought days late overdue', () => {
+        expect(overdueLabel({ days_overdue: 0, is_due_today: true })).toBe(
+            'Due today',
+        );
+        expect(overdueLabel({ days_overdue: 0 })).not.toMatch(/overdue/i);
+    });
+
+    it('says nothing for a document neither late nor due today', () => {
+        expect(overdueLabel({ days_overdue: null, is_due_today: false })).toBe(
+            '',
+        );
+        expect(overdueLabel({})).toBe('');
+    });
+
+    it('lets lateness win over a stale due-today flag', () => {
+        expect(overdueLabel({ days_overdue: 2, is_due_today: true })).toBe(
+            'Overdue by 2 days',
+        );
     });
 });

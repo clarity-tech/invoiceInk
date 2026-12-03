@@ -567,3 +567,94 @@ it('says nothing twice on an invoice nobody has paid yet', function () {
         ->assertSee('CT-INV-QUIET moves to Trash')
         ->assertDontSee('cannot be undone');
 });
+
+/**
+ * The colour a due-date notice is drawn in, next to the colour the page uses
+ * for something late, and whether anything on the page still calls it overdue.
+ * Compared as resolved colours rather than class names, so a token that
+ * resolved to the same red would still fail.
+ */
+const DUE_NOTICE_JS = <<<'JS'
+function () {
+    function leafWithText(text) {
+        return Array.from(document.querySelectorAll('#main-content div'))
+            .find(function (node) {
+                return node.children.length === 0 && node.textContent.trim() === text;
+            }) || null;
+    }
+
+    const probe = document.createElement('span');
+    probe.className = 'text-destructive';
+    document.body.appendChild(probe);
+    const late = getComputedStyle(probe).color;
+    probe.remove();
+
+    const dueToday = leafWithText('Due today');
+
+    return {
+        dueToday: dueToday ? getComputedStyle(dueToday).color : 'nowhere',
+        late: late,
+        saysOverdueToday: document.body.innerText.indexOf('Overdue today') !== -1,
+    };
+}
+JS;
+
+/**
+ * On its due date a document is not late yet. It used to read "Overdue today"
+ * in red, in the list and here, from 00:00 UTC -- 05:30 in India -- on the day
+ * the payment was still on time.
+ */
+it('says due today, not overdue, on the due date in the list and on the page', function () {
+    $user = User::factory()->withPersonalTeam()->create([
+        'email' => 'due-today@example.test',
+    ]);
+
+    $org = createOrganizationWithLocation([
+        'name' => 'Lakeside Studio',
+        'currency' => 'INR',
+        'country_code' => 'IN',
+    ], [], $user);
+
+    $customer = createCustomerWithLocation(['name' => 'Northwind Traders'], [], $org);
+
+    $dueToday = createInvoiceWithItems([
+        'invoice_number' => 'LS-INV-TODAY',
+        'status' => 'sent',
+        'issued_at' => today()->subDays(15),
+        'due_at' => today(),
+    ], null, $org, $customer);
+
+    createInvoiceWithItems([
+        'invoice_number' => 'LS-INV-LATE',
+        'status' => 'sent',
+        'issued_at' => today()->subDays(33),
+        'due_at' => today()->subDays(3),
+    ], null, $org, $customer);
+
+    $this->actingAs($user);
+
+    $list = visit('/invoices')
+        ->resize(1440, 900)
+        ->assertNoJavaScriptErrors()
+        ->assertSee('LS-INV-TODAY')
+        ->assertSee('Due today')
+        ->assertSee('Overdue by 3 days');
+
+    $notice = $list->script(DUE_NOTICE_JS);
+
+    expect($notice['saysOverdueToday'])->toBeFalse('the list still calls a document due today overdue')
+        ->and($notice['dueToday'])->not->toBe('nowhere')
+        ->and($notice['dueToday'])->not->toBe($notice['late'], 'Due today is drawn in the overdue red');
+
+    $page = visit("/invoices/{$dueToday->id}")
+        ->resize(1440, 900)
+        ->assertNoJavaScriptErrors()
+        ->assertSee('LS-INV-TODAY')
+        ->assertSee('Due today');
+
+    $notice = $page->script(DUE_NOTICE_JS);
+
+    expect($notice['saysOverdueToday'])->toBeFalse('the document page still calls itself overdue')
+        ->and($notice['dueToday'])->not->toBe('nowhere')
+        ->and($notice['dueToday'])->not->toBe($notice['late'], 'Due today is drawn in the overdue red');
+});

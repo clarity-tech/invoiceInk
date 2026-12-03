@@ -49,6 +49,7 @@ class CustomerReminders
                 'remaining_balance' => $invoice->remaining_balance,
                 'due_at' => $invoice->due_at,
                 'days_overdue' => $invoice->daysOverdue(),
+                'is_due_today' => $invoice->isDueToday(),
             ])->all(),
             'subject' => $template['subject'],
             'body' => $template['body'],

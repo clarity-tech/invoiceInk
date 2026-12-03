@@ -84,6 +84,7 @@ class InvoiceController extends Controller
                 'remaining_balance' => $invoice->remaining_balance,
                 'is_overdue' => $invoice->isOverdue(),
                 'days_overdue' => $invoice->daysOverdue(),
+                'is_due_today' => $invoice->isDueToday(),
                 'can_remind' => $invoice->canBeReminded(),
             ]));
 
@@ -131,6 +132,7 @@ class InvoiceController extends Controller
                 'remaining_balance' => $invoice->remaining_balance,
                 'is_overdue' => $invoice->isOverdue(),
                 'days_overdue' => $invoice->daysOverdue(),
+                'is_due_today' => $invoice->isDueToday(),
                 'can_remind' => $invoice->canBeReminded(),
                 // Both are methods, so neither survives toArray(), and the tax
                 // one rounds. Recomputing them in the browser would risk a line

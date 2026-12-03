@@ -119,10 +119,11 @@ class ListInvoicesTool extends Tool
                 'balance' => $invoice->formatted_remaining_balance,
                 'issued_at' => $invoice->issued_at?->toDateString(),
                 'due_at' => $invoice->due_at?->toDateString(),
+                // isOverdue() holds the date rule, so this agrees with the
+                // app: a document due today is not overdue yet.
                 'is_overdue' => $invoice->isInvoice()
-                    && $invoice->due_at?->isPast()
-                    && ! $invoice->isFullyPaid()
-                    && $invoice->status !== InvoiceStatus::VOID,
+                    && $invoice->isOverdue()
+                    && ! $invoice->isFullyPaid(),
             ])->all(),
         ]);
     }
@@ -146,7 +147,7 @@ class ListInvoicesTool extends Tool
                 ->description('Partial customer name to match, case-insensitive.'),
 
             'overdue' => $schema->boolean()
-                ->description('Only return documents past their due date that are not fully paid or void.'),
+                ->description('Only return documents whose due date is before today and that are not paid or void. A document due today is not overdue yet.'),
 
             'issued_from' => $schema->string()
                 ->description('Earliest issue date, inclusive (YYYY-MM-DD).'),

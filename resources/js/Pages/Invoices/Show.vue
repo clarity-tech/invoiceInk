@@ -643,11 +643,17 @@ function deletePayment() {
                             a status that disagreed with it. The listing has
                             always stated it as a quiet line; the fact is the
                             same either way, and here it has its date to read
-                            it against.
+                            it against. On the due date it is not late yet, so
+                            it reads "Due today" in amber rather than red.
                         -->
                         <div
-                            v-if="invoice.is_overdue"
-                            class="mt-1 text-xs font-medium text-destructive"
+                            v-if="invoice.is_overdue || invoice.is_due_today"
+                            class="mt-1 text-xs font-medium"
+                            :class="
+                                invoice.is_overdue
+                                    ? 'text-destructive'
+                                    : 'text-warning'
+                            "
                         >
                             {{ overdueLabel(invoice) }}
                         </div>

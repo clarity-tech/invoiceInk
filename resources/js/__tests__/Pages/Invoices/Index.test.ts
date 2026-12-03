@@ -175,6 +175,52 @@ describe('Invoices/Index collection signals', () => {
         expect(wrapper.text()).not.toContain('1 days');
     });
 
+    // On its due date a document is not late yet: it used to read "Overdue
+    // today" in red from 05:30 in India on the day the payment was due.
+    it('says due today in amber rather than overdue in red', () => {
+        const wrapper = mountComponent({
+            invoices: makePaginatedInvoices([
+                makeInvoice({
+                    id: 1,
+                    status: 'sent',
+                    is_overdue: false,
+                    days_overdue: null,
+                    is_due_today: true,
+                }),
+            ]),
+        });
+
+        expect(wrapper.text()).toContain('Due today');
+        expect(wrapper.text()).not.toContain('Overdue');
+
+        const notice = wrapper
+            .findAll('div')
+            .find((node) => node.text() === 'Due today');
+
+        expect(notice?.classes()).toContain('text-warning');
+        expect(notice?.classes()).not.toContain('text-destructive');
+    });
+
+    it('keeps an overdue document red', () => {
+        const wrapper = mountComponent({
+            invoices: makePaginatedInvoices([
+                makeInvoice({
+                    id: 1,
+                    status: 'sent',
+                    is_overdue: true,
+                    days_overdue: 3,
+                    is_due_today: false,
+                }),
+            ]),
+        });
+
+        const notice = wrapper
+            .findAll('div')
+            .find((node) => node.text() === 'Overdue by 3 days');
+
+        expect(notice?.classes()).toContain('text-destructive');
+    });
+
     it('stays quiet when the document is not overdue', () => {
         const wrapper = mountComponent({
             invoices: makePaginatedInvoices([

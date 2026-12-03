@@ -44,3 +44,34 @@ it('agrees with the overdue scope across every status', function () {
     expect($methodIds)->toBe($scopeIds)
         ->and($scopeIds)->not->toBeEmpty();
 });
+
+/*
+ * The case the two forms got wrong together: `due_at` is midnight UTC of the
+ * due date, and both compared it with the current instant, so from 00:00 UTC
+ * (05:30 in India) on the due date both called it overdue.
+ */
+it('agrees on the due date, in the hours before 05:30 in India', function () {
+    $this->travelTo('2026-12-04 02:00:00');
+
+    $organization = createOrganizationWithLocation();
+    $customer = createCustomerWithLocation([], [], $organization);
+    $make = fn (InvoiceStatus $status, string $dueAt) => createInvoiceWithItems([
+        'status' => $status,
+        'due_at' => $dueAt,
+        'issued_at' => '2026-11-04',
+    ], null, $organization, $customer);
+
+    $make(InvoiceStatus::SENT, '2026-12-04');
+    $make(InvoiceStatus::PARTIALLY_PAID, '2026-12-04');
+    $make(InvoiceStatus::PAID, '2026-12-03');
+    $yesterday = $make(InvoiceStatus::SENT, '2026-12-03');
+
+    $scopeIds = Invoice::invoices()->overdue()->pluck('id')->all();
+
+    $methodIds = Invoice::invoices()->get()
+        ->filter(fn (Invoice $invoice) => $invoice->isOverdue())
+        ->pluck('id')->values()->all();
+
+    expect($scopeIds)->toBe([$yesterday->id])
+        ->and($methodIds)->toBe([$yesterday->id]);
+});

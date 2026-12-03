@@ -398,10 +398,20 @@ const tabs = [
                                     "Overdue" is not a status -- it is derived
                                     from due_at -- so the badge alone showed an
                                     invoice months late as plainly "Sent".
+                                    The due date itself is not late yet: it
+                                    reads "Due today" in amber, not red.
                                 -->
                                 <div
-                                    v-if="invoice.is_overdue"
-                                    class="mt-1 text-xs font-medium text-destructive"
+                                    v-if="
+                                        invoice.is_overdue ||
+                                        invoice.is_due_today
+                                    "
+                                    class="mt-1 text-xs font-medium"
+                                    :class="
+                                        invoice.is_overdue
+                                            ? 'text-destructive'
+                                            : 'text-warning'
+                                    "
                                 >
                                     {{ overdueLabel(invoice) }}
                                 </div>

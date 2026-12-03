@@ -354,8 +354,15 @@ const showArchived = ref(false);
                             <div class="text-xs text-muted-foreground">
                                 Due {{ formatDate(invoice.due_at) }}
                                 <span
-                                    v-if="invoice.days_overdue !== null"
-                                    class="text-destructive"
+                                    v-if="
+                                        invoice.days_overdue !== null ||
+                                        invoice.is_due_today
+                                    "
+                                    :class="
+                                        invoice.days_overdue !== null
+                                            ? 'text-destructive'
+                                            : 'text-warning'
+                                    "
                                 >
                                     · {{ overdueLabel(invoice) }}
                                 </span>
