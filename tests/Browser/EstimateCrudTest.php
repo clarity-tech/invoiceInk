@@ -46,7 +46,8 @@ it('shows estimate actions and badge in the list', function () {
         // Sentence case, and muted rather than filled: a green "ESTIMATE" pill
         // one column from a green "Paid" status badge read as a status.
         ->assertSee('Estimate')
-        ->assertSee('Duplicate')
+        // Duplicate sits behind the row's "⋯" menu.
+        ->assertVisible('button[aria-label="More actions for estimate EST-ACTIONS-001"]')
         // Converting acts on one document, so it lives on that document's page.
         ->assertDontSee('Convert')
         ->assertNoJavascriptErrors();

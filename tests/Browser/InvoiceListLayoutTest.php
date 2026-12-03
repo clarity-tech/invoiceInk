@@ -100,7 +100,8 @@ it('renders the invoice list actions without clipping at desktop width', functio
         // guard below is what actually enforces that.
         ->assertSee('Actions')
         ->assertSee('PDF')
-        ->assertSee('Duplicate')
+        // Duplicate sits behind the row's "⋯" menu.
+        ->assertVisible('button[aria-label="More actions for estimate CT-EST-001"]')
         // Moved to the document's own page, reached from the number.
         ->assertDontSee('Convert')
         ->assertDontSee('Delete')

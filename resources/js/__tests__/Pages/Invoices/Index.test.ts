@@ -591,11 +591,22 @@ describe('Invoices/Index', () => {
         const wrapper = mountComponent({
             invoices: makePaginatedInvoices([inv]),
         });
-        const dupLink = wrapper
-            .findAll('a')
-            .find((a) => a.text() === 'Duplicate');
+        // Duplicate sits in the row's "⋯" menu, which is teleported to the end
+        // of <body>; earlier specs here leave menus of their own open there.
+        await wrapper.find('button[aria-haspopup="menu"]').trigger('click');
+        const menus = document.body.querySelectorAll('[role="menu"]');
+        const duplicate = Array.from(
+            menus[menus.length - 1].querySelectorAll<HTMLElement>(
+                '[role="menuitem"]',
+            ),
+        ).find((item) => item.textContent?.trim() === 'Duplicate');
 
-        expect(dupLink?.attributes('href')).toBe('/invoices/3/duplicate');
+        // A real link, so it opens in a new tab like any other.
+        expect(duplicate!.tagName).toBe('A');
+        expect(duplicate!.getAttribute('href')).toBe('/invoices/3/duplicate');
+
+        duplicate!.click();
+
         // Duplicating must not mutate anything — it only opens a form.
         expect(mockRouterPost).not.toHaveBeenCalled();
     });

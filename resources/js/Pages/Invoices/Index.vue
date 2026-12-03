@@ -6,6 +6,7 @@ import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
+import { DropdownMenu, DropdownMenuItem } from '@/Components/ui/dropdown-menu';
 import { formatDate } from '@/composables/useFormatDate';
 import { overdueLabel } from '@/composables/useOverdueLabel';
 import { usePermissions } from '@/composables/usePermissions';
@@ -119,6 +120,42 @@ function onStatusChange() {
  */
 function actionLabel(action: string, invoice: Invoice): string {
     return `${action} ${invoice.type} ${invoice.invoice_number}`;
+}
+
+interface RowAction {
+    text: string;
+    href: string;
+}
+
+/**
+ * What a row's "⋯" menu holds. Duplicate opens a pre-filled create form, and
+ * nothing is saved until that form is submitted; it needs "create". A reminder
+ * needs "update" and an invoice that is out and still owed. It is offered here
+ * whether or not the invoice is late yet -- its page drafts a gentle reminder
+ * before the due date and an overdue notice after it -- while the visible
+ * Remind button is kept for the rows that are actually overdue.
+ *
+ * Both go to a page, so both are links: cmd-, ctrl- and middle-click open
+ * them in a new tab, as the Duplicate link on the row always did.
+ */
+function moreActions(invoice: Invoice): RowAction[] {
+    const items: RowAction[] = [];
+
+    if (can('create')) {
+        items.push({
+            text: 'Duplicate',
+            href: `/invoices/${invoice.id}/duplicate`,
+        });
+    }
+
+    if (invoice.can_remind && can('update')) {
+        items.push({
+            text: 'Send a reminder',
+            href: `/invoices/${invoice.id}?remind=1`,
+        });
+    }
+
+    return items;
 }
 
 /**
@@ -487,8 +524,17 @@ const tabs: { key: Tab; label: string }[] = [
                                     The PDF goes through the signed-in download
                                     route: the public one needs a signed share
                                     link, which a row does not carry.
-                                    An overdue row also offers a reminder, which
-                                    opens on the document's page.
+
+                                    The PDF is the one a row is chased for, so it
+                                    stays a word you can read at a glance;
+                                    Duplicate and reminders go behind "⋯". An
+                                    overdue row also shows Remind as a button,
+                                    which opens on the document's page. It comes
+                                    last and keeps its slot on a desktop when a
+                                    row has nothing to chase, so PDF and "⋯"
+                                    never move; on a phone, where a card's
+                                    actions start from the left, nothing follows
+                                    it to be pushed along.
                                 -->
                                 <!-- Flush left on a phone: -ml-3 takes back
                                      the ghost buttons' own padding so their
@@ -496,23 +542,6 @@ const tabs: { key: Tab; label: string }[] = [
                                 <div
                                     class="-ml-3 flex items-center gap-1 md:ml-0 md:justify-end"
                                 >
-                                    <Button
-                                        v-if="
-                                            invoice.is_overdue &&
-                                            invoice.can_remind &&
-                                            can('update')
-                                        "
-                                        :as="Link"
-                                        variant="ghost"
-                                        size="sm"
-                                        class="text-muted-foreground hover:text-foreground"
-                                        :href="`/invoices/${invoice.id}?remind=1`"
-                                        :aria-label="
-                                            actionLabel('Remind', invoice)
-                                        "
-                                    >
-                                        Remind
-                                    </Button>
                                     <Button
                                         as="a"
                                         variant="ghost"
@@ -523,21 +552,45 @@ const tabs: { key: Tab; label: string }[] = [
                                     >
                                         PDF
                                     </Button>
-                                    <!-- Opens a pre-filled create form; nothing
-                                         is saved until the user submits it. -->
+                                    <DropdownMenu
+                                        v-if="moreActions(invoice).length > 0"
+                                        :label="`More actions for ${invoice.type} ${invoice.invoice_number}`"
+                                    >
+                                        <DropdownMenuItem
+                                            v-for="item in moreActions(invoice)"
+                                            :key="item.href"
+                                            :as="Link"
+                                            :href="item.href"
+                                        >
+                                            {{ item.text }}
+                                        </DropdownMenuItem>
+                                    </DropdownMenu>
                                     <Button
-                                        v-if="can('create')"
-                                        as="a"
+                                        v-if="
+                                            invoice.is_overdue &&
+                                            invoice.can_remind &&
+                                            can('update')
+                                        "
+                                        :as="Link"
                                         variant="ghost"
                                         size="sm"
-                                        class="text-muted-foreground hover:text-foreground"
-                                        :href="`/invoices/${invoice.id}/duplicate`"
+                                        class="w-20 text-muted-foreground hover:text-foreground"
+                                        :href="`/invoices/${invoice.id}?remind=1`"
                                         :aria-label="
-                                            actionLabel('Duplicate', invoice)
+                                            actionLabel('Remind', invoice)
                                         "
                                     >
-                                        Duplicate
+                                        Remind
                                     </Button>
+                                    <!-- The empty slot, for someone who could
+                                         remind: for anyone else no row has
+                                         the button. -->
+                                    <span
+                                        v-else-if="can('update')"
+                                        aria-hidden="true"
+                                        data-slot="remind-placeholder"
+                                        class="hidden w-20 md:block"
+                                    />
                                 </div>
                             </td>
                         </tr>

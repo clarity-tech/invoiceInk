@@ -20,7 +20,8 @@ it('duplicates an invoice into an unsaved, pre-filled create form', function () 
     $page = $this->visit('/invoices');
 
     $page->assertSee('INV-DUP-001')
-        ->click('a:has-text("Duplicate")')
+        ->click('button[aria-label="More actions for invoice INV-DUP-001"]')
+        ->click('[role="menuitem"]:has-text("Duplicate")')
         ->waitForText('Create Invoice')
         ->assertSee('Create Invoice')
         // The copied line item is carried into the form...
