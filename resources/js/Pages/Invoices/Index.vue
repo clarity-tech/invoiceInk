@@ -54,18 +54,29 @@ const props = withDefaults(
 );
 
 /**
- * Whether the balance is worth stating. Equal to the total it says nothing the
- * line above has not, and at zero the document is settled.
+ * What is still owed on a document, when it is worth saying: an invoice that
+ * has gone out (sent, or part-paid) and has a balance left. A draft is not owed
+ * yet, an estimate never is, and a paid or void document has nothing left.
+ *
+ * Stated even when nothing has been paid and it equals the total. The line used
+ * to appear only on part-paid rows, so the one figure a reader chasing payments
+ * wants sat in a different place, or nowhere, from row to row; now every row
+ * that still owes money says how much in the same place and the same words.
  */
-function showsBalance(invoice: Invoice): boolean {
+function amountOwed(invoice: Invoice): number | null {
     const balance = invoice.remaining_balance;
 
-    return (
-        balance !== undefined &&
-        balance !== null &&
-        balance > 0 &&
-        balance !== invoice.total
-    );
+    if (
+        invoice.type !== 'invoice' ||
+        !['sent', 'partially_paid'].includes(invoice.status) ||
+        balance === undefined ||
+        balance === null ||
+        balance <= 0
+    ) {
+        return null;
+    }
+
+    return balance;
 }
 
 /**
@@ -440,29 +451,22 @@ const tabs: { key: Tab; label: string }[] = [
                                         :currency="invoice.currency"
                                     />
                                 </div>
-                                <div
-                                    v-if="invoice.tax > 0"
-                                    class="text-xs text-muted-foreground"
-                                >
-                                    Tax:
-                                    <MoneyDisplay
-                                        :amount="invoice.tax"
-                                        :currency="invoice.currency"
-                                    />
-                                </div>
                                 <!--
-                                    Only when it differs from the total. On a
-                                    part-paid document the total overstates what
-                                    is actually collectable, and that was the
-                                    only figure this column showed.
+                                    In place of the tax, which belongs on the
+                                    document rather than in a list someone is
+                                    reading to see who owes what. In the
+                                    document's own currency; the list mixes
+                                    them, so figures are never added up here.
                                 -->
                                 <div
-                                    v-if="showsBalance(invoice)"
-                                    class="text-xs font-medium text-warning"
+                                    v-if="amountOwed(invoice) !== null"
+                                    data-slot="amount-owed"
+                                    class="text-xs text-muted-foreground"
                                 >
-                                    Due:
+                                    Due
                                     <MoneyDisplay
-                                        :amount="invoice.remaining_balance!"
+                                        class="font-medium text-foreground"
+                                        :amount="amountOwed(invoice)!"
                                         :currency="invoice.currency"
                                     />
                                 </div>
