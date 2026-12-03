@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.1](https://github.com/clarity-tech/invoiceInk/compare/v1.28.0...v1.28.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* download a listed document's PDF without a share link ([5ab2587](https://github.com/clarity-tech/invoiceInk/commit/5ab258725bbf2f9a5fa786dc77544983eba84c9a))
+
 ## [1.28.0](https://github.com/clarity-tech/invoiceInk/compare/v1.27.0...v1.28.0) (2026-12-03)
 
 
