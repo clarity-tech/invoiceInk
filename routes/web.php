@@ -9,6 +9,7 @@ use App\Http\Controllers\CustomerReminderDraftController;
 use App\Http\Controllers\CustomerTermsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\EmailWorkerWarmUpController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceDraftContextController;
 use App\Http\Controllers\InvoiceDraftController;
@@ -166,6 +167,7 @@ Route::middleware([
         Route::get('/estimates/create', [InvoiceController::class, 'create'])->name('estimates.create');
         Route::post('/invoices/{invoice}/send-email', [InvoiceController::class, 'sendEmail'])->name('invoices.send-email');
         Route::get('/invoices/{invoice}/email-status', [InvoiceEmailStatusController::class, 'show'])->name('invoices.email-status');
+        Route::post('/invoices/{invoice}/email-warm-up', [EmailWorkerWarmUpController::class, 'store'])->middleware('throttle:20,1')->name('invoices.email-warm-up');
         Route::post('/invoices/{invoice}/email-draft', [InvoiceEmailDraftController::class, 'store'])->middleware('throttle:email-drafts')->name('invoices.email-draft');
         Route::post('/invoices/{invoice}/payments', [InvoiceController::class, 'recordPayment'])->name('invoices.payments.store');
         Route::delete('/invoices/{invoice}/payments/{payment}', [InvoiceController::class, 'deletePayment'])->name('invoices.payments.destroy');
