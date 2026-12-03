@@ -5,14 +5,30 @@ const mockUsePage = vi.fn();
 
 // The component subscribes to Inertia's visit events, so the mock supplies a
 // router whose `on` hands back an unsubscribe the way the real one does.
-const mockRouterOn = vi.fn((_event: string, _callback: () => void) => vi.fn());
+const mockRouterOn = vi.fn(
+    (_event: string, _callback: (event?: unknown) => void) => vi.fn(),
+);
+
+/** Fires a router event at whatever the component subscribed to it. */
+function fire(event: string, detail?: unknown) {
+    for (const [name, callback] of mockRouterOn.mock.calls) {
+        if (name === event) {
+            callback({ detail });
+        }
+    }
+}
+
+/** A visit as the `start` event carries it, with only what the component reads. */
+function visit(only: string[] = [], except: string[] = []) {
+    return { visit: { only, except } };
+}
 
 vi.mock('@inertiajs/vue3', () => ({
     usePage: () => mockUsePage(),
     // Called rather than passed: `vi.mock` is hoisted above the const above,
     // so the factory must not read it until it runs.
     router: {
-        on: (event: string, callback: () => void) =>
+        on: (event: string, callback: (event?: unknown) => void) =>
             mockRouterOn(event, callback),
     },
 }));
@@ -22,6 +38,7 @@ import FlashMessages from '@/Components/FlashMessages.vue';
 describe('FlashMessages', () => {
     beforeEach(() => {
         vi.useFakeTimers();
+        mockRouterOn.mockClear();
         mockUsePage.mockReturnValue({
             props: { flash: { success: null, error: null, message: null } },
         });
@@ -97,12 +114,48 @@ describe('FlashMessages', () => {
         await wrapper.vm.$nextTick();
         expect(wrapper.find('.bg-success-soft\\/50').exists()).toBe(false);
 
-        const [event, announce] = mockRouterOn.mock.calls[0];
-        expect(event).toBe('success');
-
-        announce();
+        fire('start', visit());
+        fire('success');
         await wrapper.vm.$nextTick();
 
+        expect(wrapper.find('.bg-success-soft\\/50').exists()).toBe(true);
+    });
+
+    /**
+     * A partial reload leaves the flash prop at its last value, so the page
+     * still holds news that has already been shown. A send settling on the
+     * document page reloads only the invoice, and used to repeat "Sending the
+     * invoice." beside "Email sent".
+     */
+    it('stays quiet after a partial reload that did not ask for the flash', async () => {
+        mockUsePage.mockReturnValue({
+            props: {
+                flash: {
+                    success: 'Sending the invoice.',
+                    error: null,
+                    message: null,
+                },
+            },
+        });
+        const wrapper = mount(FlashMessages);
+
+        vi.advanceTimersByTime(4000);
+        await wrapper.vm.$nextTick();
+
+        fire('start', visit(['invoice', 'emailSending']));
+        fire('success');
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('.bg-success-soft\\/50').exists()).toBe(false);
+
+        fire('start', visit([], ['flash']));
+        fire('success');
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('.bg-success-soft\\/50').exists()).toBe(false);
+
+        // One that asks for it gets the server's word, as a full visit does.
+        fire('start', visit(['invoice', 'flash']));
+        fire('success');
+        await wrapper.vm.$nextTick();
         expect(wrapper.find('.bg-success-soft\\/50').exists()).toBe(true);
     });
 });
