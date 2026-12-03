@@ -198,9 +198,12 @@ it('filters invoices by type tab', function () {
 
     $page = $this->visit('/invoices');
 
+    // The tab by role and exact name, inside the type tabs: the summary strip
+    // above the list has buttons whose text says "1 invoice" or "show these
+    // invoices", which a text match for "Invoices" also finds.
     $page->assertSee('INV-FILTER-001')
         ->assertSee('EST-FILTER-001')
-        ->click('button:has-text("Invoices"):not(:has-text("&"))')
+        ->click('role=group[name="Filter by document type"] >> role=button[name="Invoices"s]')
         ->waitForText('INV-FILTER-001')
         ->assertSee('INV-FILTER-001');
 });
