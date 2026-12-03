@@ -29,6 +29,7 @@ use App\Services\TdsTcsCalculator;
 use App\Support\EmailRecipients;
 use App\Support\InvoiceListFilters;
 use App\Support\InvoiceListSort;
+use App\Support\InvoiceListSummary;
 use App\ValueObjects\ContactCollection;
 use App\ValueObjects\InvoiceInput;
 use App\ValueObjects\InvoiceLineInput;
@@ -130,6 +131,9 @@ class InvoiceController extends Controller
                 'default' => self::LIST_DEFAULT_PAGE_SIZE,
             ],
             'filterOptions' => $listFilters->options(),
+            // The whole organization, not the filtered list: the strip is the
+            // overview the filters drill into, so it holds still as they change.
+            'summary' => InvoiceListSummary::for($request->user()->currentTeam),
             // All three at once, so switching tabs can swap the filter's
             // options -- and clear a status the new tab does not have -- before
             // the request rather than after it. "All" lists both types, so it

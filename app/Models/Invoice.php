@@ -10,6 +10,7 @@ use App\Enums\InvoiceStatus;
 use App\Models\Scopes\OrganizationScope;
 use App\Support\EmailRecipients;
 use App\ValueObjects\ShareLink;
+use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -252,6 +253,36 @@ class Invoice extends Model implements HasMedia
         return $query->where('status', '!=', InvoiceStatus::PAID)
             ->where('status', '!=', InvoiceStatus::VOID)
             ->where('due_at', '<', today());
+    }
+
+    /**
+     * Invoices still owed: neither paid nor void, with a balance left.
+     *
+     * Not unpaid(), which means nothing paid at all and would drop the part
+     * paid ones. Drafts count, as they do in scopeOverdue(), so an overdue
+     * invoice is always also an outstanding one. Estimates are never owed.
+     *
+     * @param  Builder<Invoice>  $query
+     */
+    public function scopeOutstanding(Builder $query): Builder
+    {
+        return $query->where('type', 'invoice')
+            ->whereNotIn('status', [InvoiceStatus::PAID, InvoiceStatus::VOID])
+            ->whereColumn('amount_paid', '<', 'total');
+    }
+
+    /**
+     * Invoices that took a payment dated between these two days, both
+     * included. A void invoice is left out even if it was paid before it was
+     * voided: what it collected is no longer income.
+     *
+     * @param  Builder<Invoice>  $query
+     */
+    public function scopePaidBetween(Builder $query, CarbonInterface $start, CarbonInterface $end): Builder
+    {
+        return $query->where('type', 'invoice')
+            ->where('status', '!=', InvoiceStatus::VOID)
+            ->whereHas('payments', fn (Builder $payments) => $payments->datedBetween($start, $end));
     }
 
     /** @param Builder<Invoice> $query */

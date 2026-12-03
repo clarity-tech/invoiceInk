@@ -13,7 +13,8 @@ use Illuminate\Support\Collection;
 
 /**
  * The invoice list's filter bar: customer, issue-date period, currency and
- * the overdue toggle, read from the query string.
+ * the outstanding, overdue and paid-this-month toggles, read from the query
+ * string.
  *
  * Every value is checked against what this organization can actually show,
  * and anything else is dropped rather than rejected, the way the status
@@ -39,6 +40,8 @@ final class InvoiceListFilters
         public readonly ?CarbonImmutable $to,
         public readonly ?string $currency,
         public readonly bool $overdue,
+        public readonly bool $outstanding,
+        public readonly ?string $paid,
     ) {}
 
     public static function fromRequest(Request $request, Organization $organization): self
@@ -82,6 +85,9 @@ final class InvoiceListFilters
             $to,
             $currency,
             $request->boolean('overdue'),
+            $request->boolean('outstanding'),
+            // One value for now; the summary strip links to it.
+            self::queryString($request, 'paid') === 'this_month' ? 'this_month' : null,
         );
     }
 
@@ -115,6 +121,18 @@ final class InvoiceListFilters
         if ($this->overdue) {
             $query->overdue();
         }
+
+        // The same rules InvoiceListSummary totals, so a figure and the list
+        // its link opens are always the same documents.
+        if ($this->outstanding) {
+            $query->outstanding();
+        }
+
+        if ($this->paid === 'this_month') {
+            [$start, $end] = InvoiceListSummary::thisMonth();
+
+            $query->paidBetween($start, $end);
+        }
     }
 
     /**
@@ -144,7 +162,7 @@ final class InvoiceListFilters
      * What the page needs to echo the bar back: the values applied, never the
      * raw query string.
      *
-     * @return array{customer: ?int, period: ?string, from: ?string, to: ?string, currency: ?string, overdue: bool}
+     * @return array{customer: ?int, period: ?string, from: ?string, to: ?string, currency: ?string, overdue: bool, outstanding: bool, paid: ?string}
      */
     public function toArray(): array
     {
@@ -155,6 +173,8 @@ final class InvoiceListFilters
             'to' => $this->to?->toDateString(),
             'currency' => $this->currency,
             'overdue' => $this->overdue,
+            'outstanding' => $this->outstanding,
+            'paid' => $this->paid,
         ];
     }
 
