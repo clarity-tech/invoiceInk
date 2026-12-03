@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.28.0](https://github.com/clarity-tech/invoiceInk/compare/v1.27.0...v1.28.0) (2026-12-03)
+
+
+### Features
+
+* show an email send in progress until it goes out ([faf5d8e](https://github.com/clarity-tech/invoiceInk/commit/faf5d8eb62ba37fc7534c25679b8ae6bf6888ab2))
+* start new documents with saved terms, or the customer's last ones ([6796f45](https://github.com/clarity-tech/invoiceInk/commit/6796f459d792071a4f64686117e098b5cfec376c))
+
+
+### Bug Fixes
+
+* carry a template's terms and details into documents drafted with AI ([5071731](https://github.com/clarity-tech/invoiceInk/commit/5071731d0e38daebb83f2640bdd8b843c88700d6))
+* **deps:** bump the composer-runtime group with 2 updates ([af7080d](https://github.com/clarity-tech/invoiceInk/commit/af7080dbc8fbdfcd333a810c47f77137c0950478))
+* stop partial reloads from repeating the last flash message ([66c6b47](https://github.com/clarity-tech/invoiceInk/commit/66c6b475cf441aab6ca83b07d92288a0755cadc3))
+
+
+### Performance
+
+* wake the queue worker when the email dialog opens ([ca1c482](https://github.com/clarity-tech/invoiceInk/commit/ca1c482640f5c62ce0e6e26702cda7974510309b))
+
 ## [1.27.0](https://github.com/clarity-tech/invoiceInk/compare/v1.26.2...v1.27.0) (2026-12-01)
 
 
