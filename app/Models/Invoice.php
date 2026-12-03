@@ -123,6 +123,15 @@ class Invoice extends Model implements HasMedia
     }
 
     /**
+     * Whether an email about this document may still be on its way. See
+     * EmailDelivery::IN_PROGRESS_MINUTES for how long one is waited on.
+     */
+    public function hasEmailInProgress(): bool
+    {
+        return $this->emailDeliveries()->inProgress()->exists();
+    }
+
+    /**
      * The most recent send attempt, which is what the listing and the invoice
      * page report. Eager load as `latestEmailDelivery` to avoid an N+1.
      */

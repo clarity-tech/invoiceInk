@@ -47,6 +47,8 @@ const props = defineProps<{
     attachments?: InvoiceAttachment[];
     indianStates?: Record<string, string>;
     defaults?: InvoiceFormDefaults;
+    /** An email about this document is still being sent; see Edit.vue. */
+    emailSending?: boolean;
 }>();
 
 const showEmailModal = ref(false);
@@ -311,14 +313,21 @@ function syncItems() {
     }));
 }
 
+// Which button started the save in flight, so only that one spins.
+const savingToSend = ref(false);
+
 // Save the document, optionally continuing to the email composer afterwards.
 // "Save & Send" (send=true) persists the current edits first — like Zoho — so
 // the email always reflects what's on screen, never a stale saved copy.
 function submit(send = false) {
     syncItems();
+    savingToSend.value = send;
 
     const options = {
         preserveScroll: true,
+        onFinish: () => {
+            savingToSend.value = false;
+        },
         // In edit mode a save stays on this page, so we can open the composer
         // as soon as the server confirms. In create mode the store redirects to
         // the edit page with ?send=1, which reopens it there (see onMounted).
@@ -343,6 +352,18 @@ function save() {
 function saveAndSend() {
     submit(true);
 }
+
+const saveAndSendBusy = computed(
+    () => savingToSend.value || emailDialog.busy || props.emailSending,
+);
+
+const saveAndSendLabel = computed(() => {
+    if (form.processing) {
+        return 'Saving...';
+    }
+
+    return props.emailSending ? 'Sending…' : 'Save & Send';
+});
 
 // A create's "Save & Send" lands here after the store redirect appends ?send=1.
 // Open the composer, then strip the flag so a refresh doesn't reopen it.
@@ -581,15 +602,21 @@ const orgContacts = computed<Contact[]>(
                     >
                         {{ form.processing ? 'Saving...' : 'Save' }}
                     </Button>
+                    <!--
+                        Spins from the press until the composer is up, and
+                        again, disabled, while an email already sent is still
+                        on its way: a second send then would reach the customer
+                        twice.
+                    -->
                     <Button
                         type="button"
-                        :disabled="form.processing"
-                        :aria-busy="emailDialog.busy"
+                        :disabled="form.processing || emailSending"
+                        :aria-busy="saveAndSendBusy"
                         v-on="emailDialog.intent"
                         @click="saveAndSend"
                     >
-                        <Loader2 v-if="emailDialog.busy" class="animate-spin" />
-                        {{ form.processing ? 'Saving...' : 'Save & Send' }}
+                        <Loader2 v-if="saveAndSendBusy" class="animate-spin" />
+                        {{ saveAndSendLabel }}
                     </Button>
                 </div>
             </div>

@@ -2,7 +2,6 @@
 
 use App\Models\Customer;
 use App\Models\Organization;
-use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -21,15 +20,6 @@ function termsOrganization(array $attributes = []): Organization
 function termsCustomer(Organization $organization, string $name = 'Northwind Traders'): Customer
 {
     return createCustomerWithLocation(['name' => $name], [], $organization);
-}
-
-function viewerOf(Organization $organization): User
-{
-    $viewer = User::factory()->create();
-    $organization->users()->attach($viewer, ['role' => 'viewer']);
-    $viewer->switchTeam($organization);
-
-    return $viewer;
 }
 
 describe('saving default terms', function () {

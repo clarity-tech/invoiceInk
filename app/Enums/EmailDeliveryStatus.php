@@ -46,6 +46,16 @@ enum EmailDeliveryStatus: string
         return $this === self::SENT || $this === self::FAILED;
     }
 
+    /**
+     * The statuses still expected to change, for a query.
+     *
+     * @return list<self>
+     */
+    public static function unsettled(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $status): bool => ! $status->isSettled()));
+    }
+
     public static function options(): array
     {
         return collect(self::cases())

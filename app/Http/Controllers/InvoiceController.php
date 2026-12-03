@@ -148,6 +148,9 @@ class InvoiceController extends Controller
             // which says how long the links it sent last.
             'shareLink' => $invoice->shareLink()->toArray(),
             'shareLinkDays' => config('app.share_link_days'),
+            // A send lands here before the worker has done anything. While this
+            // holds, the page asks InvoiceEmailStatusController until it settles.
+            'emailSending' => $invoice->hasEmailInProgress(),
             // Offered from the reminder dialog when the customer owes on others too.
             'customerReminder' => $invoice->canBeReminded() && $invoice->customer
                 ? $reminders->draft($invoice->customer, minimum: 2)
@@ -450,6 +453,9 @@ class InvoiceController extends Controller
                 ? IndianState::options()
                 : [],
             'tdsPresets' => $this->tdsPresets($invoice),
+            // Save & Send and Remind wait while this holds; the page then asks
+            // InvoiceEmailStatusController until the send settles.
+            'emailSending' => $invoice->hasEmailInProgress(),
         ]);
     }
 
@@ -658,7 +664,12 @@ class InvoiceController extends Controller
 
         $invoice->save();
 
-        return back()->with('success', "{$invoice->typeLabel()} queued for sending.");
+        // The document page, not back: the editor shows nothing of a send, so
+        // the person was left on an unchanged form while the worker started.
+        // The page shows the send in progress and updates once it settles.
+        return redirect()
+            ->route('invoices.show', $invoice)
+            ->with('success', "Sending the {$invoice->type}.");
     }
 
     /**

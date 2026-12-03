@@ -31,6 +31,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/ui/table';
+import { useEmailSendProgress } from '@/composables/useEmailSendProgress';
 import { formatDate } from '@/composables/useFormatDate';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import type {
@@ -60,7 +61,21 @@ const props = defineProps<{
     tdsPresets: TdsPreset[];
     /** Null when the invoice cannot be reminded about. */
     reminder: InvoiceReminderOffer | null;
+    /** An email about this document is still being sent. */
+    emailSending: boolean;
 }>();
+
+/**
+ * Send lands on the document page, so this only matters when someone comes
+ * back here mid-send. Until it settles, Save & Send and Remind wait; then the
+ * document reloads once, so the status shows the draft became sent and a save
+ * does not write the old status back.
+ */
+const { sending: emailSending } = useEmailSendProgress({
+    invoiceId: () => props.invoice.id,
+    sending: () => props.emailSending,
+    reload: ['invoice', 'emailSending'],
+});
 
 const showPaymentModal = ref(false);
 
@@ -184,6 +199,7 @@ function deletePayment() {
                         :attachments="attachments"
                         :template-type="reminder.template_type"
                         :customer-reminder="reminder.customer"
+                        :sending="emailSending"
                     />
                     <DocumentOpenActions
                         :invoice="invoice"
@@ -211,6 +227,7 @@ function deletePayment() {
                 :tax-labels="taxLabels"
                 :attachments="attachments"
                 :indian-states="indianStates"
+                :email-sending="emailSending"
             />
 
             <!--

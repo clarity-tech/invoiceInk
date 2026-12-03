@@ -57,4 +57,23 @@ describe('Invoice/RemindAction', () => {
             wrapper.get('[data-testid="email-modal"]').attributes('data-show'),
         ).toBe('true');
     });
+
+    it('waits, spinning, while an email about the document is still sending', () => {
+        const wrapper = mount(RemindAction, {
+            props: {
+                invoice: makeInvoice(),
+                attachments: [],
+                templateType: 'invoice_reminder',
+                customerReminder: null,
+                sending: true,
+            },
+            global: { stubs: { teleport: true } },
+        });
+
+        const button = wrapper.get('button');
+
+        expect(button.attributes('disabled')).toBeDefined();
+        expect(button.attributes('aria-busy')).toBe('true');
+        expect(button.find('.animate-spin').exists()).toBe(true);
+    });
 });

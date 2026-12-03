@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BellRing, Layers, Loader2 } from 'lucide-vue-next';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import {
     customerReminderDialog,
     emailModalDialog,
@@ -21,6 +21,11 @@ const props = defineProps<{
     customerReminder: CustomerReminderDraft | null;
     /** Open on arrival when the URL carries ?remind=1, as the listing's link does. */
     openFromUrl?: boolean;
+    /**
+     * An email about this document is still being sent. A reminder now would
+     * land on top of it, so the button waits, spinning, until it settles.
+     */
+    sending?: boolean;
 }>();
 
 // Both dialogs carry the email editor, so they load on first use rather than
@@ -29,6 +34,8 @@ const EmailModal = emailModalDialog.component;
 const CustomerReminderModal = customerReminderDialog.component;
 const emailDialog = useLazyDialog(emailModalDialog);
 const reminderDialog = useLazyDialog(customerReminderDialog);
+
+const busy = computed(() => emailDialog.busy || props.sending);
 
 const showReminderModal = ref(false);
 const showCustomerReminderModal = ref(false);
@@ -61,11 +68,12 @@ onMounted(() => {
         <Button
             variant="outline"
             size="sm"
-            :aria-busy="emailDialog.busy"
+            :disabled="sending"
+            :aria-busy="busy"
             v-on="emailDialog.intent"
             @click="remind"
         >
-            <Loader2 v-if="emailDialog.busy" class="animate-spin" />
+            <Loader2 v-if="busy" class="animate-spin" />
             <BellRing v-else />
             Remind
         </Button>
