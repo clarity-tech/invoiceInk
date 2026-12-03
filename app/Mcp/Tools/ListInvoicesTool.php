@@ -147,7 +147,7 @@ class ListInvoicesTool extends Tool
                 ->description('Partial customer name to match, case-insensitive.'),
 
             'overdue' => $schema->boolean()
-                ->description('Only return documents whose due date is before today and that are not paid or void. A document due today is not overdue yet.'),
+                ->description('Only return documents that were sent, are not paid or void, and whose due date is before today. A draft is never overdue, and a document due today is not overdue yet.'),
 
             'issued_from' => $schema->string()
                 ->description('Earliest issue date, inclusive (YYYY-MM-DD).'),

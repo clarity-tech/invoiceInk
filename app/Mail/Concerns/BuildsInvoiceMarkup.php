@@ -50,7 +50,8 @@ trait BuildsInvoiceMarkup
             'paymentDue' => $invoice->due_at?->toIso8601String(),
             'paymentStatus' => match (true) {
                 $invoice->status === InvoiceStatus::PAID => 'PaymentComplete',
-                $invoice->isOverdue() => 'PaymentPastDue',
+                // The email sends a draft, so it is read as sent; see asSent().
+                $invoice->asSent()->isOverdue() => 'PaymentPastDue',
                 default => 'PaymentDue',
             },
             'totalPaymentDue' => $amountDue,

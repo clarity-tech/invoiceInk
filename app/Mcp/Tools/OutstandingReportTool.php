@@ -51,11 +51,13 @@ class OutstandingReportTool extends Tool
 
         // Everything with a balance, not just wholly unpaid documents: the
         // Invoice::unpaid() scope means "amount_paid = 0" and would silently
-        // drop partially paid invoices, understating what is owed.
+        // drop partially paid invoices, understating what is owed. Drafts are
+        // left out: one has not gone to the customer, so nothing on it is owed
+        // yet, and it is never overdue (Invoice::isOverdue()).
         $query = Invoice::query()
             ->forOrganization($organization->id)
             ->invoices()
-            ->whereNotIn('status', [InvoiceStatus::PAID, InvoiceStatus::VOID])
+            ->whereNotIn('status', [InvoiceStatus::DRAFT, InvoiceStatus::PAID, InvoiceStatus::VOID])
             ->whereColumn('amount_paid', '<', 'total')
             ->with('customer');
 
