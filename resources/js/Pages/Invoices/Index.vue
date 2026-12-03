@@ -10,6 +10,7 @@ import { formatDate } from '@/composables/useFormatDate';
 import { overdueLabel } from '@/composables/useOverdueLabel';
 import { usePermissions } from '@/composables/usePermissions';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { download } from '@/routes/invoices';
 import type { Invoice } from '@/types';
 
 const { can } = usePermissions();
@@ -115,12 +116,6 @@ function pageLinkLabel(label: string): string {
         .trim();
 
     return /^\d+$/.test(text) ? `Go to page ${text}` : text;
-}
-
-function pdfUrl(invoice: Invoice): string {
-    return invoice.type === 'invoice'
-        ? `/invoices/${invoice.ulid}/pdf`
-        : `/estimates/${invoice.ulid}/pdf`;
 }
 
 const tabs = [
@@ -462,6 +457,9 @@ const tabs = [
                                     *without* opening anything: the PDF a row
                                     is often chased for, and the duplicate that
                                     starts the next document from this one.
+                                    The PDF goes through the signed-in download
+                                    route: the public one needs a signed share
+                                    link, which a row does not carry.
                                     An overdue row also offers a reminder, which
                                     opens on the document's page.
                                 -->
@@ -493,7 +491,7 @@ const tabs = [
                                         variant="ghost"
                                         size="sm"
                                         class="text-muted-foreground hover:text-foreground"
-                                        :href="pdfUrl(invoice)"
+                                        :href="download.url(invoice.id)"
                                         :aria-label="`Download PDF of ${invoice.type} ${invoice.invoice_number}`"
                                     >
                                         PDF

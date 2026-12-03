@@ -477,10 +477,10 @@ describe('Invoices/Index', () => {
         expect(links.some((a) => a.attributes('href') === '/invoices/7')).toBe(
             true,
         );
+        // The signed-in download: the public PDF route needs a signed share
+        // link, and refused this one as "Invalid signature".
         expect(
-            links.some(
-                (a) => a.attributes('href') === '/invoices/TESTULID123/pdf',
-            ),
+            links.some((a) => a.attributes('href') === '/invoices/7/download'),
         ).toBe(true);
         // The edit form is reached through the document, not from the row.
         expect(
@@ -488,12 +488,16 @@ describe('Invoices/Index', () => {
         ).toBe(false);
     });
 
-    it('uses the estimate path for an estimate PDF', () => {
-        const est = makeInvoice({ type: 'estimate', ulid: 'EST_ULID_123' });
+    it('downloads an estimate PDF through the same signed-in route', () => {
+        const est = makeInvoice({
+            id: 9,
+            type: 'estimate',
+            ulid: 'EST_ULID_123',
+        });
         const wrapper = mountComponent({
             invoices: makePaginatedInvoices([est]),
         });
         const pdfLink = wrapper.findAll('a').find((a) => a.text() === 'PDF');
-        expect(pdfLink!.attributes('href')).toBe('/estimates/EST_ULID_123/pdf');
+        expect(pdfLink!.attributes('href')).toBe('/invoices/9/download');
     });
 });
