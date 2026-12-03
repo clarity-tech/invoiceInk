@@ -28,17 +28,30 @@ interface PaginatedInvoices {
 /** The list's tabs: both document types, or one. */
 type Tab = 'all' | 'invoice' | 'estimate';
 
-const props = defineProps<{
-    invoices: PaginatedInvoices;
-    filters: { type: 'invoice' | 'estimate' | null; status: string | null };
-    /**
-     * Each tab's statuses: an invoice is never Accepted and an estimate is
-     * never paid, so neither tab offers what its documents cannot be. "All"
-     * has every status either type can have.
-     */
-    statusOptionsByTab: Record<Tab, Record<string, string>>;
-    aiDrafting: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        invoices: PaginatedInvoices;
+        filters: {
+            type: 'invoice' | 'estimate' | null;
+            status: string | null;
+            /** The page size in use; the server always sends it. */
+            per_page?: number;
+        };
+        /**
+         * The page sizes the server accepts. It always sends them; the default is
+         * the same list, so the page still renders if it ever does not.
+         */
+        pageSizes?: { options: number[]; default: number };
+        /**
+         * Each tab's statuses: an invoice is never Accepted and an estimate is
+         * never paid, so neither tab offers what its documents cannot be. "All"
+         * has every status either type can have.
+         */
+        statusOptionsByTab: Record<Tab, Record<string, string>>;
+        aiDrafting: boolean;
+    }>(),
+    { pageSizes: () => ({ options: [10, 25, 50], default: 25 }) },
+);
 
 /**
  * Whether the balance is worth stating. Equal to the total it says nothing the
@@ -80,9 +93,15 @@ function sendState(invoice: Invoice): { label: string; class: string } | null {
 
 const activeTab = ref<Tab>(props.filters.type ?? 'all');
 const statusFilter = ref<string>(props.filters.status ?? '');
+const perPage = ref<number>(props.filters.per_page ?? props.pageSizes.default);
 
 const statusOptions = computed(() => props.statusOptionsByTab[activeTab.value]);
 
+/**
+ * Every filter change rebuilds the query from scratch, which also drops the
+ * page number: page 3 of one filter is not page 3 of the next. The page size
+ * is carried along, but left out at the default so the usual URL stays clean.
+ */
 function applyFilters() {
     const params: Record<string, string> = {};
 
@@ -92,6 +111,10 @@ function applyFilters() {
 
     if (statusFilter.value) {
         params.status = statusFilter.value;
+    }
+
+    if (perPage.value !== props.pageSizes.default) {
+        params.per_page = String(perPage.value);
     }
 
     router.get('/invoices', params, { preserveState: true, replace: true });
@@ -111,6 +134,21 @@ function setTab(tab: Tab) {
 
 function onStatusChange() {
     applyFilters();
+}
+
+function onPerPageChange() {
+    applyFilters();
+}
+
+/**
+ * The page-size picker is only worth showing once there is more than the
+ * smallest page's worth of documents; below that every choice looks the same.
+ */
+function showsFooter(): boolean {
+    return (
+        props.invoices.last_page > 1 ||
+        props.invoices.total > Math.min(...props.pageSizes.options)
+    );
 }
 
 /**
@@ -316,8 +354,14 @@ const tabs: { key: Tab; label: string }[] = [
                             </th>
                         </tr>
                     </thead>
+                    <!--
+                        Desktop rows are padded from here rather than on each
+                        cell: py-2.5 instead of the cells' own md:py-4, which
+                        left each row about 86px tall for two lines of text.
+                        The phone card keeps its own spacing.
+                    -->
                     <tbody
-                        class="block divide-y divide-border bg-card md:table-row-group"
+                        class="block divide-y divide-border bg-card md:table-row-group md:[&>tr>td]:py-2.5"
                     >
                         <tr
                             v-for="invoice in invoices.data"
@@ -648,12 +692,12 @@ const tabs: { key: Tab; label: string }[] = [
 
                 <!-- Pagination -->
                 <nav
-                    v-if="invoices.last_page > 1"
+                    v-if="showsFooter()"
                     aria-label="Pagination"
-                    class="flex items-center justify-between border-t border-border bg-card px-4 py-3 sm:px-6"
+                    class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 sm:px-6"
                 >
-                    <div class="hidden sm:block">
-                        <p class="text-sm text-soft-foreground">
+                    <div class="flex items-center gap-4">
+                        <p class="hidden text-sm text-soft-foreground sm:block">
                             Showing page
                             <span class="font-medium">{{
                                 invoices.current_page
@@ -664,8 +708,31 @@ const tabs: { key: Tab; label: string }[] = [
                             }}</span>
                             ({{ invoices.total }} total)
                         </p>
+                        <div class="flex items-center gap-2">
+                            <label
+                                for="per-page"
+                                class="text-sm whitespace-nowrap text-soft-foreground"
+                            >
+                                Rows per page
+                            </label>
+                            <select
+                                id="per-page"
+                                v-model.number="perPage"
+                                class="rounded-md border-input py-1 pr-8 pl-2 text-sm shadow-sm focus:border-ring focus:ring-ring"
+                                @change="onPerPageChange"
+                            >
+                                <option
+                                    v-for="size in pageSizes.options"
+                                    :key="size"
+                                    :value="size"
+                                >
+                                    {{ size }}
+                                </option>
+                            </select>
+                        </div>
                     </div>
                     <div
+                        v-if="invoices.last_page > 1"
                         class="flex flex-1 justify-between gap-2 sm:justify-end"
                     >
                         <template

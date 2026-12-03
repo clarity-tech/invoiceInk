@@ -222,7 +222,7 @@ it('marks the current page in a navigable pagination list', function () {
     [$user] = seedInvoiceListFixture(12);
     $this->actingAs($user);
 
-    $pagination = visit('/invoices')->resize(1440, 900)->script(<<<'JS'
+    $pagination = visit('/invoices?per_page=10')->resize(1440, 900)->script(<<<'JS'
     function () {
         const nav = document.querySelector('nav[aria-label="Pagination"]');
         if (!nav) return { present: false };
@@ -310,14 +310,14 @@ it('hides the decorative empty-state icon from assistive technology', function (
 });
 
 it('lays each document out as a card on a phone, with nothing scrolled out of reach', function () {
-    // 12 documents, so the pagination bar is there too.
+    // 12 documents at 10 a page, so the pagination bar is there too.
     [$user] = seedInvoiceListFixture(12);
     $this->actingAs($user);
 
     // The document-level check above lets the table scroll inside its own
     // wrapper, which is exactly how the phone layout used to work: six columns
     // with the totals and actions off to the right. This measures the wrapper.
-    $page = visit('/invoices')->resize(390, 844)
+    $page = visit('/invoices?per_page=10')->resize(390, 844)
         ->screenshot(fullPage: true, filename: 'layout/invoice-list-phone');
 
     $layout = $page->script(<<<'JS'
