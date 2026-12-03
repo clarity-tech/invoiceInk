@@ -21,6 +21,7 @@ use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Payment;
 use App\Services\CustomerReminders;
+use App\Services\DocumentTermsResolver;
 use App\Services\EstimateToInvoiceConverter;
 use App\Services\InvoiceCreator;
 use App\Services\InvoiceDraftBuilder;
@@ -255,7 +256,7 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function create(Request $request, InvoiceDraftBuilder $drafts): Response
+    public function create(Request $request, InvoiceDraftBuilder $drafts, DocumentTermsResolver $terms): Response
     {
         $this->authorize('create', Invoice::class);
 
@@ -303,6 +304,17 @@ class InvoiceController extends Controller
             $defaults = array_merge($defaults, $this->buildDuplicateDefaults($source, $customers));
         }
 
+        // "New invoice" on a customer's page lands here with ?customer={id}.
+        // Only a live customer of this organization is taken; any other id is
+        // ignored and the form opens blank, as it would without one.
+        $customer = ! $source && ! $request->filled('draft') && $request->filled('customer')
+            ? $customers->firstWhere('id', $request->integer('customer'))
+            : null;
+
+        if ($customer && $organization) {
+            $defaults = array_merge($defaults, $this->buildCustomerDefaults($customer), $terms->for($organization, $type, $customer)->toArray());
+        }
+
         // Drafted from a document by InvoiceDraftController. A customer
         // archived since then is dropped, as the form only offers live ones.
         $draft = $request->filled('draft')
@@ -344,6 +356,31 @@ class InvoiceController extends Controller
             'aiDrafting' => InvoiceDraftBuilder::isAvailableFor($organization),
             'draft' => $draft ? ['source' => $draft->source, 'warnings' => $draft->warnings] : null,
         ]);
+    }
+
+    /**
+     * Pre-fill values for a create form opened for a customer.
+     *
+     * Everything the form would fill in had the customer been picked from
+     * its select. It fills them in only when the select changes, not from the
+     * value it opens with, so a customer passed in without them would leave
+     * the billing address empty and Save failing on a field it hides.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildCustomerDefaults(Customer $customer): array
+    {
+        $locationId = $customer->locations->firstWhere('id', $customer->primary_location_id)?->id
+            ?? $customer->locations->first()?->id;
+
+        return [
+            'customer_id' => $customer->id,
+            'customer_location_id' => $locationId,
+            'customer_shipping_location_id' => $locationId,
+            'place_of_supply' => $customer->place_of_supply ?? '',
+            'email_recipients' => EmailRecipients::normalize($customer->emails?->getEmails() ?? []),
+            ...($customer->currency ? ['currency' => $customer->currency->value] : []),
+        ];
     }
 
     /**

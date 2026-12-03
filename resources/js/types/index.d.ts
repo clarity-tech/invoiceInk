@@ -211,6 +211,57 @@ export interface CustomerStatementOptions {
     };
 }
 
+/**
+ * Where a customer stands in one currency; see CustomerAccount::balances().
+ * Amounts are minor units and never summed across currencies.
+ */
+export interface CustomerBalance {
+    currency: Currency;
+    outstanding: number;
+    overdue: number;
+    /** Payments in the last twelve months, TDS withheld included. */
+    paid_last_12_months: number;
+    last_invoice_at: string | null;
+}
+
+/** One row of the customer page's document list. */
+export interface CustomerDocument {
+    id: number;
+    type: 'invoice' | 'estimate';
+    invoice_number: string;
+    status: InvoiceStatus;
+    issued_at: string | null;
+    due_at: string | null;
+    currency: Currency;
+    total: number;
+    /** Null for an estimate, a draft or a void invoice: nothing is owed. */
+    balance_due: number | null;
+    days_overdue: number | null;
+    is_due_today: boolean;
+}
+
+/** A page of a Laravel paginator, as Inertia receives it. */
+export interface Paginated<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    links: { url: string | null; label: string; active: boolean }[];
+}
+
+/** One of the latest payments on the customer page. */
+export interface CustomerPayment {
+    id: number;
+    payment_date: string;
+    amount: number;
+    tds_amount: number;
+    currency: Currency;
+    payment_method: string | null;
+    reference: string | null;
+    invoice: { id: number; invoice_number: string };
+}
+
 /** What the edit page needs to offer Remind; see InvoiceController::edit(). */
 export interface InvoiceReminderOffer {
     template_type: string;

@@ -11,10 +11,12 @@ use App\Http\Requests\UpdateCustomerRequest;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Location;
+use App\Services\CustomerAccount;
 use App\Services\CustomerReminders;
 use App\Services\CustomerStatements;
 use App\Support\PhoneNumber;
 use App\ValueObjects\ContactCollection;
+use App\ValueObjects\CustomerBalance;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -67,7 +69,7 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function show(Request $request, Customer $customer, CustomerReminders $reminders, CustomerStatements $statements): Response
+    public function show(Request $request, Customer $customer, CustomerReminders $reminders, CustomerStatements $statements, CustomerAccount $account): Response
     {
         $this->authorize('view', $customer);
 
@@ -87,6 +89,14 @@ class CustomerController extends Controller
                 'currencies' => array_map(fn (Currency $currency): string => $currency->value, $statements->currencies($customer)),
                 'periods' => $statements->periods($customer->organization),
             ],
+            // Where the account stands. Closures, so paging through the
+            // documents reloads only that list (see CustomerAccount).
+            'balances' => fn (): array => array_map(
+                fn (CustomerBalance $balance): array => $balance->toArray(),
+                $account->balances($customer),
+            ),
+            'documents' => fn () => $account->documents($customer),
+            'payments' => fn () => $account->recentPayments($customer),
             'currencies' => Currency::options(),
             'countries' => Country::options(),
             'countryNames' => Country::names(),
