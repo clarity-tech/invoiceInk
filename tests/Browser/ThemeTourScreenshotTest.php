@@ -416,7 +416,8 @@ it('tours drafting with AI', function () {
         'stated_total' => '123900.00',
     ]]);
 
-    tourShot(tourVisit('/invoices'), '56-invoices-list-draft-with-ai');
+    // Draft with AI sits in the menu beside New invoice on the list.
+    tourShot(tourVisit('/invoices')->click('[aria-label="More ways to create"]'), '56-invoices-list-draft-with-ai');
 
     $page = tourVisit('/invoices/create');
     $page->click('Draft with AI')->assertSee('Draft from a document');

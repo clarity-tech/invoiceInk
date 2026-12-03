@@ -59,6 +59,7 @@ beforeEach(function () {
 
 it('drafts for a customer and a document picked in the dialog', function () {
     $this->visit('/invoices')
+        ->click('[aria-label="More ways to create"]')
         ->click('Draft with AI')
         ->waitForText('Draft from a document')
         ->assertSee('Customer (optional)')
