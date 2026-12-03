@@ -73,11 +73,16 @@ function () {
     const pdf = byText('PDF');
     if (pdf) out.pdf_link = contrast(toRgb(getComputedStyle(pdf).color), backdrop(pdf));
 
-    const create = byText('Create Estimate');
+    // The header's one filled button, and the quiet Trash link beside it,
+    // which has no fill of its own and is read against the header.
+    const create = byText('New invoice');
     if (create) {
         const cs = getComputedStyle(create);
-        out.create_estimate = contrast(toRgb(cs.color), toRgb(cs.backgroundColor));
+        out.create_invoice = contrast(toRgb(cs.color), toRgb(cs.backgroundColor));
     }
+
+    const trash = byText('Trash');
+    if (trash) out.trash_link = contrast(toRgb(getComputedStyle(trash).color), backdrop(trash));
 
     const tab = byText('Estimates');
     if (tab) out.inactive_tab = contrast(toRgb(getComputedStyle(tab).color), backdrop(tab));
@@ -99,7 +104,7 @@ it('meets AA contrast on the listing controls', function () {
 
     $ratios = visit('/invoices')->resize(1440, 900)->script(CONTRAST_JS);
 
-    expect($ratios)->toHaveKeys(['pdf_link', 'create_estimate', 'inactive_tab']);
+    expect($ratios)->toHaveKeys(['pdf_link', 'create_invoice', 'trash_link', 'inactive_tab']);
 
     foreach ($ratios as $element => $ratio) {
         expect($ratio)->toBeGreaterThanOrEqual(
@@ -158,6 +163,46 @@ it('names every row action with the document it acts on', function () {
         ['text' => 'PDF', 'label' => 'Download PDF of estimate CT-EST-001'],
         ['text' => 'Duplicate', 'label' => 'Duplicate estimate CT-EST-001'],
     ]);
+});
+
+/**
+ * New estimate and Draft with AI sit in the menu on the right-hand half of
+ * the New invoice button. On a phone the menu has to open on screen, and a
+ * keyboard has to be able to get in, around and back out.
+ */
+it('opens the create menu on screen on a phone and works it from the keyboard', function () {
+    [$user] = seedInvoiceListFixture();
+    config(['ai.providers.anthropic.key' => 'test-key']);
+    $user->currentTeam->update(['ai_drafting_enabled' => true]);
+    $this->actingAs($user);
+
+    // What has focus, by the name a screen reader would give it: the label,
+    // or the text without anything hidden from assistive technology (the
+    // hint under Draft with AI is its description, not its name).
+    $focused = 'function () { const el = document.activeElement; if (el.getAttribute("aria-label")) return el.getAttribute("aria-label"); const c = el.cloneNode(true); c.querySelectorAll("[aria-hidden=true]").forEach(n => n.remove()); return c.textContent.replace(/\\s+/g, " ").trim(); }';
+
+    $page = visit('/invoices')->resize(390, 844)
+        ->keys('[aria-label="More ways to create"]', 'ArrowDown')
+        ->assertSee('Draft with AI')
+        ->assertScript($focused, 'New estimate')
+        ->assertScript(<<<'JS'
+            function () {
+                const r = document.querySelector('[role="menu"]').getBoundingClientRect();
+                return r.width > 0 && r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight;
+            }
+            JS)
+        ->screenshot(filename: 'layout/invoice-list-create-menu-phone');
+
+    $page->keys('[role="menuitem"]:has-text("New estimate")', 'ArrowDown')
+        ->assertScript($focused, 'Draft with AI')
+        ->keys('[role="menuitem"]:has-text("Draft with AI")', 'Escape')
+        ->assertMissing('[role="menu"]')
+        ->assertScript($focused, 'More ways to create')
+        ->keys('[aria-label="More ways to create"]', 'Enter')
+        ->assertScript($focused, 'New estimate')
+        ->keys('[role="menuitem"]:has-text("New estimate")', 'Enter')
+        ->assertPathIs('/estimates/create')
+        ->assertNoJavaScriptErrors();
 });
 
 it('exposes filter state and labels the status control', function () {

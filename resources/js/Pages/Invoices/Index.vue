@@ -3,6 +3,7 @@ import { Link, router } from '@inertiajs/vue3';
 import { Bell, Copy, Download } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
+import CreateDocumentActions from '@/Components/Invoice/CreateDocumentActions.vue';
 import InvoiceListFilters, {
     type InvoiceListFilterOptions,
     type InvoiceListFilterState,
@@ -305,29 +306,7 @@ const tabs: { key: Tab; label: string }[] = [
                 <h2 class="text-xl leading-tight font-semibold text-foreground">
                     Invoices & Estimates
                 </h2>
-                <div class="flex flex-wrap gap-2">
-                    <a
-                        href="/invoices/trash"
-                        class="rounded-md bg-card px-4 py-2 text-sm font-medium text-soft-foreground shadow-sm ring-1 ring-input hover:bg-muted"
-                    >
-                        Trash
-                    </a>
-                    <a
-                        v-if="can('create')"
-                        href="/estimates/create"
-                        class="rounded-md bg-success px-4 py-2 text-sm font-medium text-success-foreground shadow-sm hover:bg-success/90"
-                    >
-                        Create Estimate
-                    </a>
-                    <AiDraftButton v-if="aiDrafting && can('create')" />
-                    <a
-                        v-if="can('create')"
-                        href="/invoices/create"
-                        class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
-                    >
-                        Create Invoice
-                    </a>
-                </div>
+                <CreateDocumentActions :ai-drafting="aiDrafting" />
             </div>
         </template>
 

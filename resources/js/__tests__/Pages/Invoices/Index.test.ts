@@ -141,6 +141,12 @@ function mountComponent(propsOverride = {}) {
                     template: '<div><slot name="header" /><slot /></div>',
                 },
                 AiDraftButton: { template: '<button>Draft with AI</button>' },
+                // Tested on its own in CreateDocumentActions.test.ts.
+                CreateDocumentActions: {
+                    name: 'CreateDocumentActions',
+                    props: ['aiDrafting'],
+                    template: '<div data-testid="create-actions" />',
+                },
                 MoneyDisplay: {
                     template: '<span>{{ amount }}</span>',
                     props: ['amount', 'currency'],
@@ -630,6 +636,16 @@ describe('Invoices/Index', () => {
         expect(mountComponent({ aiDrafting: true }).text()).toContain(
             'Draft with AI',
         );
+    });
+
+    it('puts the create actions in the header, telling them about AI drafting', () => {
+        const actions = (aiDrafting: boolean) =>
+            mountComponent({ aiDrafting }).findComponent({
+                name: 'CreateDocumentActions',
+            });
+
+        expect(actions(false).props('aiDrafting')).toBe(false);
+        expect(actions(true).props('aiDrafting')).toBe(true);
     });
 
     it('opens the document from its number, and keeps the PDF on the row', () => {

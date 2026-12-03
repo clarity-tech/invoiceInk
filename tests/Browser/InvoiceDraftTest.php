@@ -27,6 +27,7 @@ it('drafts an invoice from the list, from a pasted message, for review before sa
     $this->actingAs($user);
 
     $this->visit('/invoices')
+        ->click('[aria-label="More ways to create"]')
         ->click('Draft with AI')
         ->waitForText('Draft from a document')
         ->fill('#draft-text', 'Please invoice us 7.5 hours of development at 2,000 an hour. PO-4512.')
