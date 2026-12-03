@@ -217,8 +217,9 @@ describe('Invoices/Index collection signals', () => {
             ]),
         });
 
-        expect(wrapper.text()).toContain('Due today');
-        expect(wrapper.text()).not.toContain('Overdue');
+        // The row, not the page: the filter bar has an Overdue toggle.
+        expect(wrapper.get('tbody').text()).toContain('Due today');
+        expect(wrapper.get('tbody').text()).not.toContain('Overdue');
 
         const notice = wrapper
             .findAll('div')
@@ -255,7 +256,7 @@ describe('Invoices/Index collection signals', () => {
             ]),
         });
 
-        expect(wrapper.text()).not.toContain('Overdue');
+        expect(wrapper.get('tbody').text()).not.toContain('Overdue');
     });
 
     it('states the balance when it differs from the total', () => {
