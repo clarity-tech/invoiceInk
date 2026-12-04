@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.29.0](https://github.com/clarity-tech/invoiceInk/compare/v1.28.2...v1.29.0) (2026-12-04)
+
+
+### Features
+
+* keep PDF on the list row and move the rest into a menu ([94ba3a1](https://github.com/clarity-tech/invoiceInk/commit/94ba3a12d67d0f37d25cb3668bb9204fa43c326c))
+* lead list rows with the customer and drop the invoice badge ([cd5c213](https://github.com/clarity-tech/invoiceInk/commit/cd5c2135fceebf74762907d92a840076b7ed0f58))
+* show 25 documents a page on the list, with a page size picker ([8a39b72](https://github.com/clarity-tech/invoiceInk/commit/8a39b72028c12634303a0eacdd036159c2dd4211))
+
+
+### Bug Fixes
+
+* **deps-dev:** bump eslint-plugin-vue ([a043629](https://github.com/clarity-tech/invoiceInk/commit/a043629dd16e15109148e5da0f9634581798db7e))
+* **deps:** bump spatie/laravel-medialibrary ([0589f13](https://github.com/clarity-tech/invoiceInk/commit/0589f133ff20340522e741d3afc75aee217d50cb))
+* **deps:** bump tailwind-merge ([2bff4bd](https://github.com/clarity-tech/invoiceInk/commit/2bff4bdf13d052f31f3b65f7841121083f88452c))
+* give invoices saved as Accepted the status their payments show ([6c7e27c](https://github.com/clarity-tech/invoiceInk/commit/6c7e27c6327dd56a1b1947ef46dcdff4b37fca6f))
+* keep invoices and estimates to their own statuses ([727f6de](https://github.com/clarity-tech/invoiceInk/commit/727f6de255823fb3f88d8f0b5aab94e5c1e4c980))
+* say "1 day", not "1 days", wherever a day count is written ([4353f1f](https://github.com/clarity-tech/invoiceInk/commit/4353f1fc4ff0698918288100a02777f0e1c5e45c))
+
+
+### Build & CI
+
+* give the WebKit job headroom for a slow package mirror ([2fe28ce](https://github.com/clarity-tech/invoiceInk/commit/2fe28ceb86de2e74b2d1a65d2cbc25ab824e9dc8))
+
 ## [1.28.2](https://github.com/clarity-tech/invoiceInk/compare/v1.28.1...v1.28.2) (2026-12-03)
 
 
