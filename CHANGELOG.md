@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.1](https://github.com/clarity-tech/invoiceInk/compare/v1.30.0...v1.30.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* stop void invoices taking payments, with one rule for all callers ([a0c7393](https://github.com/clarity-tech/invoiceInk/commit/a0c7393bdd6993fe6bad17d5b7d5de76646d49e3))
+
 ## [1.30.0](https://github.com/clarity-tech/invoiceInk/compare/v1.29.0...v1.30.0) (2026-12-05)
 
 
