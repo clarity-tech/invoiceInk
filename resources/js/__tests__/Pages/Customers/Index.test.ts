@@ -595,4 +595,52 @@ describe('Customers/Index', () => {
         });
         expect(wrapper.text()).toContain('USD');
     });
+
+    it('links Trash from under the list, saying how many are in it', () => {
+        const wrapper = mountComponent({ trashedCount: 2 });
+        const link = wrapper.get('a[href="/customers/trash"]');
+
+        expect(link.text()).toBe('Open Trash');
+        expect(link.element.closest('p')?.textContent).toMatch(
+            /2 deleted customers\s*·\s*Open Trash/,
+        );
+        // Not beside Add Customer in the header any more.
+        expect(wrapper.findAll('a[href="/customers/trash"]')).toHaveLength(1);
+    });
+
+    it('says one deleted customer, not one customers', () => {
+        expect(mountComponent({ trashedCount: 1 }).text()).toMatch(
+            /1 deleted customer\s*·/,
+        );
+    });
+
+    it('leaves Trash out while it is empty', () => {
+        const wrapper = mountComponent({ trashedCount: 0 });
+
+        expect(wrapper.find('a[href="/customers/trash"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('deleted customer');
+    });
+
+    it('counts a deleted customer into Trash as its row goes', async () => {
+        const c = makeCustomerWithCount({ id: 42 });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+            trashedCount: 0,
+        });
+
+        await wrapper
+            .findAll('button')
+            .find((b) => b.text() === 'Delete')!
+            .trigger('click');
+        await wrapper.find('[data-testid="confirm-btn"]').trigger('click');
+
+        const update = mockOptimistic.mock.calls.at(-1)![0];
+        const next = update({
+            customers: makePaginatedCustomers([c]),
+            trashedCount: 0,
+        });
+
+        expect(next.customers.data).toHaveLength(0);
+        expect(next.trashedCount).toBe(1);
+    });
 });
