@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { Bell, Copy, Download } from 'lucide-vue-next';
+import { Bell, Copy, Download, Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import CreateDocumentActions from '@/Components/Invoice/CreateDocumentActions.vue';
@@ -16,7 +16,7 @@ import { formatDate } from '@/composables/useFormatDate';
 import { overdueLabel } from '@/composables/useOverdueLabel';
 import { usePermissions } from '@/composables/usePermissions';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { download } from '@/routes/invoices';
+import { download, trash } from '@/routes/invoices';
 import type { Invoice } from '@/types';
 
 const { can } = usePermissions();
@@ -64,8 +64,13 @@ const props = withDefaults(
          */
         statusOptionsByTab: Record<Tab, Record<string, string>>;
         aiDrafting: boolean;
+        /** How many invoices and estimates are in Trash. */
+        trashedCount?: number;
     }>(),
-    { pageSizes: () => ({ options: [10, 25, 50], default: 25 }) },
+    {
+        pageSizes: () => ({ options: [10, 25, 50], default: 25 }),
+        trashedCount: 0,
+    },
 );
 
 /**
@@ -922,6 +927,29 @@ const tabs: { key: Tab; label: string }[] = [
                     </div>
                 </nav>
             </div>
+
+            <!--
+                Trash is visited rarely, and usually by someone scrolling for a
+                document that is not in the list, so it is linked from under the
+                list rather than from among the header's create actions. It only
+                appears once there is something in it.
+            -->
+            <p
+                v-if="trashedCount > 0"
+                class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"
+            >
+                <Trash2 class="size-4" aria-hidden="true" />
+                <span
+                    >{{ trashedCount }} deleted
+                    {{ trashedCount === 1 ? 'document' : 'documents' }}</span
+                >
+                <span aria-hidden="true">&middot;</span>
+                <Link
+                    :href="trash.url()"
+                    class="font-medium text-soft-foreground underline underline-offset-2 hover:text-foreground"
+                    >Open Trash</Link
+                >
+            </p>
         </div>
     </AppLayout>
 </template>

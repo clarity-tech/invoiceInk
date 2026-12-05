@@ -19,7 +19,6 @@ vi.mock('@inertiajs/vue3', () => ({
 
 vi.mock('@/routes/invoices', () => ({
     create: { url: () => '/invoices/create' },
-    trash: { url: () => '/invoices/trash' },
 }));
 
 vi.mock('@/routes/estimates', () => ({
@@ -85,6 +84,8 @@ describe('CreateDocumentActions', () => {
         expect(primary.classes()).toContain('bg-primary');
         // Nothing on the bar is the old green.
         expect(wrapper.find('.bg-success').exists()).toBe(false);
+        // Trash is linked from under the list, not among the create actions.
+        expect(wrapper.text()).not.toContain('Trash');
     });
 
     it('dresses the menu trigger as the chevron half of the primary', () => {
@@ -121,11 +122,11 @@ describe('CreateDocumentActions', () => {
         expect(menu()?.textContent).not.toContain('Draft with AI');
     });
 
-    it('shows only Trash to someone who cannot create', () => {
+    it('shows nothing to someone who cannot create', () => {
         withPermissions(['view']);
         const wrapper = mountActions();
 
-        expect(wrapper.get('a[href="/invoices/trash"]').text()).toBe('Trash');
+        expect(wrapper.find('a').exists()).toBe(false);
         expect(wrapper.find('a[href="/invoices/create"]').exists()).toBe(false);
         expect(wrapper.find('[aria-haspopup="menu"]').exists()).toBe(false);
         expect(

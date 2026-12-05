@@ -648,6 +648,36 @@ describe('Invoices/Index', () => {
         expect(actions(true).props('aiDrafting')).toBe(true);
     });
 
+    it('links Trash from under the list, saying how much is in it', () => {
+        const wrapper = mountComponent({ trashedCount: 3 });
+        const link = wrapper.get('a[href="/invoices/trash"]');
+
+        expect(link.text()).toBe('Open Trash');
+        expect(link.element.closest('p')?.textContent).toMatch(
+            /3 deleted documents\s*·\s*Open Trash/,
+        );
+        // Under the list, not in the header beside the create actions.
+        expect(
+            wrapper
+                .get('[aria-label="Invoices and estimates list"]')
+                .element.compareDocumentPosition(link.element) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    });
+
+    it('says one deleted document, not one documents', () => {
+        expect(mountComponent({ trashedCount: 1 }).text()).toMatch(
+            /1 deleted document\s*·/,
+        );
+    });
+
+    it('leaves Trash out while it is empty', () => {
+        const wrapper = mountComponent({ trashedCount: 0 });
+
+        expect(wrapper.find('a[href="/invoices/trash"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('deleted document');
+    });
+
     it('opens the document from its number, and keeps the PDF on the row', () => {
         const inv = makeInvoice({ id: 7, ulid: 'TESTULID123' });
         const wrapper = mountComponent({

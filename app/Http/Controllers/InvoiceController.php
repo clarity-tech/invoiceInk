@@ -135,6 +135,10 @@ class InvoiceController extends Controller
                 'estimate' => InvoiceStatus::options('estimate'),
             ],
             'aiDrafting' => InvoiceDraftBuilder::isAvailableFor($request->user()->currentTeam),
+            // Trash is linked from under the list, and only when it holds
+            // something, so the page says how much is in it. Both types, as
+            // Trash opens on "All".
+            'trashedCount' => Invoice::onlyTrashed()->count(),
         ]);
     }
 
