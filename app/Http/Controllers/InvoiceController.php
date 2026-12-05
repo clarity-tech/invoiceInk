@@ -552,6 +552,18 @@ class InvoiceController extends Controller
     {
         $this->authorize('update', $invoice);
 
+        // The form posts the document's own type with every save, so a
+        // different one only comes from a request built by hand. Relabelling
+        // an estimate as an invoice would skip the numbering series and leave
+        // no estimate behind; the converter creates a new invoice instead.
+        if ($request->filled('type') && $request->input('type') !== $invoice->type) {
+            throw ValidationException::withMessages([
+                'type' => $invoice->isEstimate()
+                    ? 'An estimate can\'t be changed into an invoice. Use Convert to invoice, which creates a new invoice from it.'
+                    : 'An invoice can\'t be changed into an estimate.',
+            ]);
+        }
+
         $organizationId = $invoice->organization_id;
 
         $validated = $request->validate(array_merge($this->sharedInvoiceRules($request), [
@@ -614,7 +626,6 @@ class InvoiceController extends Controller
             );
 
             $invoice->update([
-                'type' => $validated['type'],
                 'customer_id' => $validated['customer_id'],
                 'organization_location_id' => $validated['organization_location_id'],
                 'customer_location_id' => $validated['customer_location_id'],
