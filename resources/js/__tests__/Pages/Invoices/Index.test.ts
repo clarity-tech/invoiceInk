@@ -271,14 +271,19 @@ describe('Invoices/Index collection signals', () => {
             ]),
         });
 
-        expect(wrapper.text()).toContain('Due:');
+        expect(wrapper.get('[data-slot="amount-owed"]').text()).toBe(
+            'Due 3900000',
+        );
     });
 
-    it('does not restate the total as a balance when nothing is paid', () => {
+    // Deliberately the reverse of what this once pinned: every row that still
+    // owes money says how much in the same place, even when it is the total.
+    it('states the whole total as owed when nothing is paid yet', () => {
         const wrapper = mountComponent({
             invoices: makePaginatedInvoices([
                 makeInvoice({
                     id: 1,
+                    status: 'sent',
                     total: 5900000,
                     amount_paid: 0,
                     remaining_balance: 5900000,
@@ -286,7 +291,9 @@ describe('Invoices/Index collection signals', () => {
             ]),
         });
 
-        expect(wrapper.text()).not.toContain('Due:');
+        expect(wrapper.get('[data-slot="amount-owed"]').text()).toBe(
+            'Due 5900000',
+        );
     });
 
     it('says nothing about a balance once the document is settled', () => {
@@ -302,7 +309,7 @@ describe('Invoices/Index collection signals', () => {
             ]),
         });
 
-        expect(wrapper.text()).not.toContain('Due:');
+        expect(wrapper.find('[data-slot="amount-owed"]').exists()).toBe(false);
     });
 
     it('shows the due date, which is what decides whether to chase', () => {
@@ -312,7 +319,8 @@ describe('Invoices/Index collection signals', () => {
             ]),
         });
 
-        expect(wrapper.text()).toContain('Due ');
+        // The date, not just the word: the total cell says "Due" too.
+        expect(wrapper.text()).toContain('Due 25 Oct 2026');
     });
 });
 
