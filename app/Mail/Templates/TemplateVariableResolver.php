@@ -44,7 +44,8 @@ class TemplateVariableResolver
             '{{organization_email}}' => e($orgEmail),
             '{{view_url}}' => e($invoice->shareUrl()),
             // The count the app shows, so an overdue notice never says "0 days".
-            '{{days_overdue}}' => (string) ($invoice->daysOverdue() ?? 0),
+            // A draft counts as sent, since the email is what sends it.
+            '{{days_overdue}}' => (string) ($invoice->asSent()->daysOverdue() ?? 0),
             '{{status}}' => e(ucfirst($invoice->status?->value ?? 'draft')),
         ];
     }
