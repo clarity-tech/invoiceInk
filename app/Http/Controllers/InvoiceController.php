@@ -27,6 +27,8 @@ use App\Services\InvoiceDraftBuilder;
 use App\Services\PaymentService;
 use App\Services\TdsTcsCalculator;
 use App\Support\EmailRecipients;
+use App\Support\InvoiceListFilters;
+use App\Support\InvoiceListSummary;
 use App\ValueObjects\ContactCollection;
 use App\ValueObjects\InvoiceInput;
 use App\ValueObjects\InvoiceLineInput;
@@ -92,6 +94,9 @@ class InvoiceController extends Controller
             $query->where('status', $status);
         }
 
+        $listFilters = InvoiceListFilters::fromRequest($request, $request->user()->currentTeam);
+        $listFilters->apply($query);
+
         // `remaining_balance` is an accessor and `is_overdue` is derived, so
         // neither is serialised by default. The list needs both per row: Total
         // alone overstates what is collectable on a part-paid document, and
@@ -111,6 +116,7 @@ class InvoiceController extends Controller
             'filters' => [
                 'type' => $type,
                 'status' => $status,
+                ...$listFilters->toArray(),
                 // The size actually used, so a rejected value does not linger
                 // in the picker.
                 'per_page' => $invoices->perPage(),
@@ -119,6 +125,10 @@ class InvoiceController extends Controller
                 'options' => self::LIST_PAGE_SIZES,
                 'default' => self::LIST_DEFAULT_PAGE_SIZE,
             ],
+            'filterOptions' => $listFilters->options(),
+            // The whole organization, not the filtered list: the strip is the
+            // overview the filters drill into, so it holds still as they change.
+            'summary' => InvoiceListSummary::for($request->user()->currentTeam),
             // All three at once, so switching tabs can swap the filter's
             // options -- and clear a status the new tab does not have -- before
             // the request rather than after it. "All" lists both types, so it

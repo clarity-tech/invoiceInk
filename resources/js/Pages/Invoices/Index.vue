@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
 import { Bell, Copy, Download } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
+import InvoiceListFilters, {
+    type InvoiceListFilterOptions,
+    type InvoiceListFilterState,
+} from '@/Components/Invoice/InvoiceListFilters.vue';
+import InvoiceListSummary, {
+    type InvoiceListSummaryData,
+    type SummaryFigure,
+} from '@/Components/Invoice/InvoiceListSummary.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { Badge } from '@/Components/ui/badge';
@@ -28,15 +36,29 @@ interface PaginatedInvoices {
 /** The list's tabs: both document types, or one. */
 type Tab = 'all' | 'invoice' | 'estimate';
 
+/** The filters as the server applied them; anything it did not is null. */
+interface AppliedFilters {
+    type: 'invoice' | 'estimate' | null;
+    status: string | null;
+    customer?: number | null;
+    period?: string | null;
+    from?: string | null;
+    to?: string | null;
+    currency?: string | null;
+    overdue?: boolean;
+    outstanding?: boolean;
+    paid?: string | null;
+    /** The page size in use; the server always sends it. */
+    per_page?: number;
+}
+
 const props = withDefaults(
     defineProps<{
         invoices: PaginatedInvoices;
-        filters: {
-            type: 'invoice' | 'estimate' | null;
-            status: string | null;
-            /** The page size in use; the server always sends it. */
-            per_page?: number;
-        };
+        filters: AppliedFilters;
+        filterOptions?: InvoiceListFilterOptions;
+        /** Null when the organization has no invoices yet: the strip is hidden. */
+        summary?: InvoiceListSummaryData | null;
         /**
          * The page sizes the server accepts. It always sends them; the default is
          * the same list, so the page still renders if it ever does not.
@@ -97,6 +119,107 @@ const perPage = ref<number>(props.filters.per_page ?? props.pageSizes.default);
 
 const statusOptions = computed(() => props.statusOptionsByTab[activeTab.value]);
 
+function filterStateFrom(filters: AppliedFilters): InvoiceListFilterState {
+    return {
+        customer: filters.customer ?? null,
+        period: filters.period ?? '',
+        from: filters.from ?? '',
+        to: filters.to ?? '',
+        currency: filters.currency ?? '',
+        overdue: filters.overdue ?? false,
+        outstanding: filters.outstanding ?? false,
+        paid: filters.paid ?? '',
+    };
+}
+
+const listFilters = ref<InvoiceListFilterState>(filterStateFrom(props.filters));
+
+// The bar shows what the server applied, not what was asked for: a dropped
+// customer or a swapped date range is corrected in place. It also follows
+// Back and Forward, which reuse this page without running setup again.
+watch(
+    () => props.filters,
+    (filters) => {
+        listFilters.value = filterStateFrom(filters);
+    },
+);
+
+const filterOptions = computed<InvoiceListFilterOptions>(
+    () => props.filterOptions ?? { customers: [], periods: [], currencies: [] },
+);
+
+const hasActiveFilters = computed(() => {
+    const filters = listFilters.value;
+
+    return Boolean(
+        statusFilter.value ||
+        filters.customer !== null ||
+        filters.period ||
+        filters.currency ||
+        filters.overdue ||
+        filters.outstanding ||
+        filters.paid,
+    );
+});
+
+/** Whether the list is narrowed, so an empty one means "no match", not "none yet". */
+const isFiltered = computed(() => {
+    const filters = props.filters;
+
+    return Boolean(
+        filters.status ||
+        filters.customer ||
+        filters.period ||
+        filters.currency ||
+        filters.overdue ||
+        filters.outstanding ||
+        filters.paid,
+    );
+});
+
+/**
+ * The summary figure the list is showing exactly, to mark it: the Invoices
+ * tab with that one toggle on and nothing else narrowing it.
+ */
+const currentFigure = computed<SummaryFigure | null>(() => {
+    const filters = props.filters;
+    const toggles = [
+        filters.outstanding && 'outstanding',
+        filters.overdue && 'overdue',
+        filters.paid === 'this_month' && 'paid',
+    ].filter(Boolean) as SummaryFigure[];
+
+    const narrowedOtherwise =
+        filters.status ||
+        filters.customer ||
+        filters.period ||
+        filters.currency;
+
+    return filters.type === 'invoice' &&
+        toggles.length === 1 &&
+        !narrowedOtherwise
+        ? toggles[0]
+        : null;
+});
+
+/**
+ * Opens the list on exactly the invoices a figure adds up: the Invoices tab
+ * and that figure's toggle, with every other filter cleared. Anything else
+ * would make the list disagree with the number just clicked. The page size
+ * stays, since it changes how many rows show, not which.
+ */
+function showFigure(figure: SummaryFigure) {
+    activeTab.value = 'invoice';
+    statusFilter.value = '';
+    listFilters.value = {
+        ...filterStateFrom({ type: null, status: null }),
+        outstanding: figure === 'outstanding',
+        overdue: figure === 'overdue',
+        paid: figure === 'paid' ? 'this_month' : '',
+    };
+    applyFilters();
+}
+
 /**
  * Every filter change rebuilds the query from scratch, which also drops the
  * page number: page 3 of one filter is not page 3 of the next. The page size
@@ -104,6 +227,7 @@ const statusOptions = computed(() => props.statusOptionsByTab[activeTab.value]);
  */
 function applyFilters() {
     const params: Record<string, string> = {};
+    const filters = listFilters.value;
 
     if (activeTab.value !== 'all') {
         params.type = activeTab.value;
@@ -113,11 +237,59 @@ function applyFilters() {
         params.status = statusFilter.value;
     }
 
+    if (filters.customer !== null) {
+        params.customer = String(filters.customer);
+    }
+
+    if (filters.period) {
+        params.period = filters.period;
+    }
+
+    if (filters.period === 'custom' && filters.from) {
+        params.from = filters.from;
+    }
+
+    if (filters.period === 'custom' && filters.to) {
+        params.to = filters.to;
+    }
+
+    if (filters.currency) {
+        params.currency = filters.currency;
+    }
+
+    if (filters.overdue) {
+        params.overdue = '1';
+    }
+
+    if (filters.outstanding) {
+        params.outstanding = '1';
+    }
+
+    if (filters.paid) {
+        params.paid = filters.paid;
+    }
+
     if (perPage.value !== props.pageSizes.default) {
         params.per_page = String(perPage.value);
     }
 
     router.get('/invoices', params, { preserveState: true, replace: true });
+}
+
+function onListFiltersChange(filters: InvoiceListFilterState) {
+    listFilters.value = filters;
+    applyFilters();
+}
+
+/**
+ * Everything but the tab, which is where you are rather than a filter, and
+ * the page size, which is how you like to read the list rather than which
+ * documents are in it.
+ */
+function clearFilters() {
+    statusFilter.value = '';
+    listFilters.value = filterStateFrom({ type: null, status: null });
+    applyFilters();
 }
 
 function setTab(tab: Tab) {
@@ -225,6 +397,14 @@ const tabs: { key: Tab; label: string }[] = [
         </template>
 
         <div class="px-4 sm:px-0">
+            <InvoiceListSummary
+                v-if="summary"
+                :summary="summary"
+                :current="currentFigure"
+                class="mb-4"
+                @show="showFigure"
+            />
+
             <!-- Filter Tabs and Status -->
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div
@@ -268,6 +448,24 @@ const tabs: { key: Tab; label: string }[] = [
                     </option>
                 </select>
             </div>
+
+            <InvoiceListFilters
+                :model-value="listFilters"
+                :options="filterOptions"
+                class="mb-4"
+                @update:model-value="onListFiltersChange"
+            >
+                <Button
+                    v-if="hasActiveFilters"
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="text-muted-foreground hover:text-foreground"
+                    @click="clearFilters"
+                >
+                    Clear filters
+                </Button>
+            </InvoiceListFilters>
 
             <!--
                 One table at every width. Below md it is restyled rather than
@@ -664,7 +862,39 @@ const tabs: { key: Tab; label: string }[] = [
                             </td>
                         </tr>
                         <tr
-                            v-if="invoices.data.length === 0"
+                            v-if="invoices.data.length === 0 && isFiltered"
+                            class="block md:table-row"
+                        >
+                            <!--
+                                "No documents yet, create your first" is wrong
+                                when there are documents and none matched.
+                            -->
+                            <td
+                                colspan="6"
+                                class="block px-6 py-12 text-center md:table-cell"
+                            >
+                                <h3
+                                    class="text-sm font-semibold text-foreground"
+                                >
+                                    No documents match these filters
+                                </h3>
+                                <p class="mt-1 text-sm text-muted-foreground">
+                                    No document meets all of them at once. Clear
+                                    the filters to see every document.
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    class="mt-4"
+                                    @click="clearFilters"
+                                >
+                                    Clear filters
+                                </Button>
+                            </td>
+                        </tr>
+                        <tr
+                            v-if="invoices.data.length === 0 && !isFiltered"
                             class="block md:table-row"
                         >
                             <td
