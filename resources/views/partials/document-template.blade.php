@@ -493,12 +493,18 @@
         }
         /* Keyed to InvoiceStatus::color() rather than to each status, so the
            enum stays the one place that decides what a status means and this
-           only decides what that looks like on a dark band. */
-        .doc-ribbon-brand span { background: var(--brand); }
-        .doc-ribbon-yellow span { background: #a16207; }
-        .doc-ribbon-amber span { background: #d97706; }
-        .doc-ribbon-green span { background: #059669; }
-        .doc-ribbon-red span { background: #b91c1c; }
+           only decides what that looks like on a dark band.
+
+           Every band is the -700 step or darker (gray-500 for a draft), the
+           lightest that still holds 4.5:1 against the band's small white text.
+           Sent used to be the organization's own brand colour, which could be
+           anything, so it said nothing about the status. */
+        .doc-ribbon-gray span { background: #6b7280; }
+        .doc-ribbon-blue span { background: #1d4ed8; }
+        .doc-ribbon-teal span { background: #0f766e; }
+        .doc-ribbon-amber span { background: #b45309; }
+        .doc-ribbon-green span { background: #15803d; }
+        .doc-ribbon-muted span { background: #4b5563; text-decoration: line-through; }
 
         /* Nothing reserves room for the band. It is an overlay: it lies over
            the top-left of the document and leaves the document exactly where

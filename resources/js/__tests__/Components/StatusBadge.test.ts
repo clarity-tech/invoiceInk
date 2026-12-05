@@ -31,4 +31,31 @@ describe('StatusBadge', () => {
         const wrapper = mount(StatusBadge, { props: { status: 'paid' } });
         expect(wrapper.find('span').classes()).toContain('bg-success-soft');
     });
+
+    it('gives no status the brand tint that links and the Invoice badge use', () => {
+        for (const status of statuses) {
+            const classes = mount(StatusBadge, { props: { status } })
+                .find('span')
+                .classes();
+            expect(classes, status).not.toContain('bg-primary-soft');
+        }
+    });
+
+    it('gives every status a colour of its own', () => {
+        const backgrounds = statuses.map((status) =>
+            mount(StatusBadge, { props: { status } })
+                .find('span')
+                .classes()
+                .find((c) => c.startsWith('bg-')),
+        );
+        expect(new Set(backgrounds).size).toBe(statuses.length);
+    });
+
+    it('strikes through a void document, so it differs from a draft without colour', () => {
+        const voided = mount(StatusBadge, { props: { status: 'void' } });
+        const draft = mount(StatusBadge, { props: { status: 'draft' } });
+
+        expect(voided.find('span').classes()).toContain('line-through');
+        expect(draft.find('span').classes()).not.toContain('line-through');
+    });
 });
