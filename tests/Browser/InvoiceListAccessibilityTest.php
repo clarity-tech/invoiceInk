@@ -73,11 +73,20 @@ function () {
     const pdf = byText('PDF');
     if (pdf) out.pdf_link = contrast(toRgb(getComputedStyle(pdf).color), backdrop(pdf));
 
-    const create = byText('Create Estimate');
-    if (create) {
-        const cs = getComputedStyle(create);
-        out.create_estimate = contrast(toRgb(cs.color), toRgb(cs.backgroundColor));
+    // The header's one filled button, the outline one beside it, and the
+    // quiet Trash link, which has no fill of its own and is read against the
+    // header.
+    const invoice = byText('Create Invoice');
+    if (invoice) {
+        const cs = getComputedStyle(invoice);
+        out.create_invoice = contrast(toRgb(cs.color), toRgb(cs.backgroundColor));
     }
+
+    const create = byText('Create Estimate');
+    if (create) out.create_estimate = contrast(toRgb(getComputedStyle(create).color), backdrop(create));
+
+    const trash = byText('Trash');
+    if (trash) out.trash_link = contrast(toRgb(getComputedStyle(trash).color), backdrop(trash));
 
     const tab = byText('Estimates');
     if (tab) out.inactive_tab = contrast(toRgb(getComputedStyle(tab).color), backdrop(tab));
@@ -99,7 +108,7 @@ it('meets AA contrast on the listing controls', function () {
 
     $ratios = visit('/invoices')->resize(1440, 900)->script(CONTRAST_JS);
 
-    expect($ratios)->toHaveKeys(['pdf_link', 'create_estimate', 'inactive_tab']);
+    expect($ratios)->toHaveKeys(['pdf_link', 'create_invoice', 'create_estimate', 'trash_link', 'inactive_tab']);
 
     foreach ($ratios as $element => $ratio) {
         expect($ratio)->toBeGreaterThanOrEqual(
@@ -157,6 +166,31 @@ it('names every row action with the document it acts on', function () {
     expect($labels)->toBe([
         ['text' => 'PDF', 'label' => 'Download PDF of estimate CT-EST-001'],
         ['text' => 'Duplicate', 'label' => 'Duplicate estimate CT-EST-001'],
+    ]);
+});
+
+it('keeps every header action on screen on a phone', function () {
+    [$user] = seedInvoiceListFixture();
+    config(['ai.providers.anthropic.key' => 'test-key']);
+    $user->currentTeam->update(['ai_drafting_enabled' => true]);
+    $this->actingAs($user);
+
+    $actions = visit('/invoices')->resize(390, 844)
+        ->screenshot(filename: 'layout/invoice-list-header-phone')
+        ->script(<<<'JS'
+        function () {
+            return Array.from(document.querySelectorAll('header a, header button')).map(el => {
+                const r = el.getBoundingClientRect();
+                return [el.textContent.trim(), r.left >= 0 && r.right <= window.innerWidth];
+            });
+        }
+        JS);
+
+    expect($actions)->toBe([
+        ['Trash', true],
+        ['Create Estimate', true],
+        ['Draft with AI', true],
+        ['Create Invoice', true],
     ]);
 });
 
