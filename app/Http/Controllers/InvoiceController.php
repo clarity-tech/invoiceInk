@@ -805,18 +805,31 @@ class InvoiceController extends Controller
         return redirect($url);
     }
 
-    public function destroy(Invoice $invoice): RedirectResponse
+    /**
+     * Move a document to Trash, and offer the way back in the same message.
+     *
+     * A soft delete is reversible, but the only route back used to be a visit
+     * to Trash. The `restore` flash carries the restore URL so the message can
+     * undo it in place. It is left out when the user could not use it: restoring
+     * is authorized separately from deleting, and a button that answers 403
+     * would be worse than none.
+     */
+    public function destroy(Request $request, Invoice $invoice): RedirectResponse
     {
         $this->authorize('delete', $invoice);
-
-        $label = $invoice->typeLabel();
 
         $invoice->delete();
 
         // Not back(): the only place a document is deleted from is its own
         // page, and that page 404s the moment the record is soft-deleted.
-        return redirect()->route('invoices.index')
-            ->with('success', "{$label} deleted successfully.");
+        $redirect = redirect()->route('invoices.index')
+            ->with('success', "{$invoice->typeLabel()} {$invoice->invoice_number} moved to Trash.");
+
+        if ($request->user()->can('restore', $invoice)) {
+            $redirect->with('restore', route('invoices.restore', $invoice, absolute: false));
+        }
+
+        return $redirect;
     }
 
     public function trash(Request $request): Response
