@@ -169,13 +169,26 @@ class CustomerController extends Controller
         return back()->with('success', __('messages.notifications.customer_updated'));
     }
 
-    public function destroy(Customer $customer): RedirectResponse
+    /**
+     * Move a customer to Trash, and offer the way back in the same message.
+     *
+     * The `restore` flash is the restore URL, left out when the user may delete
+     * but not restore: the two abilities are authorized separately, and a button
+     * that answers 403 would be worse than none.
+     */
+    public function destroy(Request $request, Customer $customer): RedirectResponse
     {
         $this->authorizeCustomer($customer, 'delete');
 
         $customer->delete();
 
-        return back()->with('success', __('messages.notifications.customer_deleted'));
+        $redirect = back()->with('success', __('messages.notifications.customer_deleted', ['name' => $customer->name]));
+
+        if ($request->user()->can('restore', $customer)) {
+            $redirect->with('restore', route('customers.restore', $customer, absolute: false));
+        }
+
+        return $redirect;
     }
 
     public function trash(): Response

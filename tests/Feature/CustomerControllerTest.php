@@ -4,6 +4,8 @@ use App\Enums\GstTreatment;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Location;
+use App\Models\User;
+use App\Support\Jetstream;
 use App\ValueObjects\ContactCollection;
 
 test('can render customer index page', function () {
@@ -632,6 +634,52 @@ test('can soft delete customer with invoices', function () {
 
     expect(Customer::find($customer->id))->toBeNull();
     expect(Customer::withTrashed()->find($customer->id)?->trashed())->toBeTrue();
+});
+
+test('deleting a customer names them and offers the way back from Trash', function () {
+    $organization = createOrganizationWithLocation();
+    $customer = createCustomerWithLocation(['name' => 'Northwind Traders'], [], $organization);
+    $this->actingAs($organization->owner);
+
+    $this->from(route('customers.index'))
+        ->delete(route('customers.destroy', $customer))
+        ->assertRedirect(route('customers.index'))
+        ->assertSessionHas('success', 'Northwind Traders moved to Trash.')
+        ->assertSessionHas('restore', route('customers.restore', $customer, absolute: false));
+
+    // The message's Restore posts to that URL from the same list.
+    $this->from(route('customers.index'))
+        ->post(session('restore'))
+        ->assertRedirect(route('customers.index'))
+        ->assertSessionHas('success', 'Customer restored successfully!');
+
+    expect($customer->fresh()->trashed())->toBeFalse();
+});
+
+test('no Restore is offered for a customer to a member who may delete but not restore', function () {
+    // Restoring is authorized on `update`, deleting on `delete`. No built-in
+    // role splits them today, so the check is defensive.
+    Jetstream::role('remover', 'Remover', ['read', 'delete']);
+
+    try {
+        $organization = createOrganizationWithLocation();
+        $customer = createCustomerWithLocation(['name' => 'Acme Labs'], [], $organization);
+
+        $member = User::factory()->create();
+        $organization->users()->attach($member, ['role' => 'remover']);
+        $member->forceFill(['current_team_id' => $organization->id])->save();
+        $this->actingAs($member->fresh());
+
+        $this->from(route('customers.index'))
+            ->delete(route('customers.destroy', $customer))
+            ->assertRedirect(route('customers.index'))
+            ->assertSessionHas('success', 'Acme Labs moved to Trash.')
+            ->assertSessionMissing('restore');
+
+        expect($customer->fresh()->trashed())->toBeTrue();
+    } finally {
+        unset(Jetstream::$roles['remover']);
+    }
 });
 
 test('can render customers trash page listing soft-deleted customers', function () {

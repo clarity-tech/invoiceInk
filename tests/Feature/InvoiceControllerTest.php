@@ -3,6 +3,8 @@
 use App\Models\ExchangeRate;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\User;
+use App\Support\Jetstream;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -90,6 +92,69 @@ test('can delete invoice', function () {
     expect(Invoice::withTrashed()->count())->toBe(1);
     expect(Invoice::withTrashed()->find($invoice->id)->trashed())->toBeTrue();
     expect(InvoiceItem::where('invoice_id', $invoice->id)->count())->toBe($invoice->items()->count());
+});
+
+test('deleting a document names it and offers the way back from Trash', function () {
+    $organization = createOrganizationWithLocation();
+    $customer = createCustomerWithLocation([], [], $organization);
+    $this->actingAs($organization->owner);
+
+    $invoice = createInvoiceWithItems(['invoice_number' => 'INV-26014'], null, $organization, $customer);
+
+    $this->from(route('invoices.show', $invoice))
+        ->delete(route('invoices.destroy', $invoice))
+        ->assertRedirect(route('invoices.index'))
+        ->assertSessionHas('success', 'Invoice INV-26014 moved to Trash.')
+        ->assertSessionHas('restore', route('invoices.restore', $invoice, absolute: false));
+
+    // The message's Restore posts to that URL from the list it landed on.
+    $this->from(route('invoices.index'))
+        ->post(session('restore'))
+        ->assertRedirect(route('invoices.index'))
+        ->assertSessionHas('success', 'Invoice restored successfully.');
+
+    expect($invoice->fresh()->trashed())->toBeFalse();
+});
+
+test('an estimate is named as one when it moves to Trash', function () {
+    $organization = createOrganizationWithLocation();
+    $customer = createCustomerWithLocation([], [], $organization);
+    $this->actingAs($organization->owner);
+
+    $estimate = createInvoiceWithItems(['type' => 'estimate', 'invoice_number' => 'EST-26003'], null, $organization, $customer);
+
+    $this->delete(route('invoices.destroy', $estimate))
+        ->assertRedirect(route('invoices.index'))
+        ->assertSessionHas('success', 'Estimate EST-26003 moved to Trash.');
+});
+
+test('no Restore is offered to a member who may delete but not restore', function () {
+    // Restoring is authorized on `update`, deleting on `delete`. No built-in
+    // role splits them today, so the check is defensive -- but a Restore that
+    // answered 403 would be worse than none.
+    Jetstream::role('remover', 'Remover', ['read', 'delete']);
+
+    try {
+        $organization = createOrganizationWithLocation();
+        $customer = createCustomerWithLocation([], [], $organization);
+        $invoice = createInvoiceWithItems(['invoice_number' => 'INV-26015'], null, $organization, $customer);
+
+        $member = User::factory()->create();
+        $organization->users()->attach($member, ['role' => 'remover']);
+        $member->forceFill(['current_team_id' => $organization->id])->save();
+        $this->actingAs($member->fresh());
+
+        $this->delete(route('invoices.destroy', $invoice))
+            ->assertRedirect(route('invoices.index'))
+            ->assertSessionHas('success', 'Invoice INV-26015 moved to Trash.')
+            ->assertSessionMissing('restore');
+
+        expect($invoice->fresh()->trashed())->toBeTrue();
+
+        $this->post(route('invoices.restore', $invoice))->assertForbidden();
+    } finally {
+        unset(Jetstream::$roles['remover']);
+    }
 });
 
 test('can render trash page listing soft-deleted invoices', function () {

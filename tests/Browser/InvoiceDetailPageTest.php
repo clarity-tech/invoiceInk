@@ -485,8 +485,16 @@ it('deletes the document and lands on the list', function () {
         ->waitForText('moves to Trash')
         ->assertSee('CT-INV-0099 moves to Trash')
         ->click('[role="dialog"] button:has-text("Delete")')
+        ->waitForText('Invoice CT-INV-0099 moved to Trash.')
         ->assertPathIs('/invoices')
-        ->assertDontSee('CT-INV-0099');
+        // The message names the document, so it is the list that must not.
+        ->assertScript(
+            'function () {
+                return Array.from(document.querySelectorAll("tbody tr"))
+                    .some((row) => (row.textContent || "").includes("CT-INV-0099"));
+            }',
+            false,
+        );
 
     // Soft -- which is what made "this action cannot be undone" wrong in the
     // dialog above for as long as this assertion has been passing.
