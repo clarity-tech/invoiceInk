@@ -4,6 +4,7 @@ use App\Contracts\Services\PdfServiceInterface;
 use App\Enums\InvoiceStatus;
 use App\Mail\DocumentMailer;
 use App\Models\Invoice;
+use App\ValueObjects\ContactCollection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -40,6 +41,52 @@ test('create page renders estimate type for estimates route', function () {
             ->where('type', 'estimate')
         );
 });
+
+// "New invoice" on the customer page. The form fills the address, recipients
+// and terms in only when its customer select changes, so a customer passed in
+// arrives with all of them already filled.
+test('create page opens for the customer it is given', function () {
+    $customer = createCustomerWithLocation([
+        'name' => 'Northwind Traders',
+        'currency' => 'USD',
+        'place_of_supply' => '29',
+        'emails' => new ContactCollection([
+            ['name' => 'Asha Rao', 'email' => 'asha@northwind.test'],
+            ['name' => 'Accounts', 'email' => 'accounts@northwind.test'],
+        ]),
+    ], [], $this->organization);
+    createInvoiceWithItems(['invoice_number' => 'INV-26031', 'terms' => 'Net 15, by bank transfer.'], null, $this->organization, $customer);
+
+    $this->get(route('invoices.create', ['customer' => $customer->id]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('defaults.customer_id', $customer->id)
+            ->where('defaults.customer_location_id', $customer->primary_location_id)
+            ->where('defaults.customer_shipping_location_id', $customer->primary_location_id)
+            ->where('defaults.place_of_supply', '29')
+            ->where('defaults.currency', 'USD')
+            ->where('defaults.email_recipients', [
+                ['email' => 'asha@northwind.test', 'checked' => true],
+                ['email' => 'accounts@northwind.test', 'checked' => true],
+            ])
+            ->where('defaults.terms', 'Net 15, by bank transfer.')
+            ->where('defaults.terms_from', 'INV-26031')
+        );
+});
+
+test('create page ignores a customer that is not one of the organization\'s live ones', function (string $whose) {
+    $customer = match ($whose) {
+        'another organization' => createCustomerWithLocation([], [], createOrganizationWithLocation([], [], createUserWithTeam())),
+        'archived' => tap(createCustomerWithLocation([], [], $this->organization))->delete(),
+    };
+
+    $this->get(route('invoices.create', ['customer' => $customer->id]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->missing('defaults.customer_id')
+            ->missing('defaults.customer_location_id')
+        );
+})->with(['another organization', 'archived']);
 
 test('store creates invoice with items', function () {
     expect(Invoice::count())->toBe(0);

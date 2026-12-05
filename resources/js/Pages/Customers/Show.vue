@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Loader2 } from 'lucide-vue-next';
+import { Loader2, Plus } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
@@ -20,12 +20,20 @@ import { useLazyDialog } from '@/composables/useLazyDialog';
 import { usePermissions } from '@/composables/usePermissions';
 import { taxLabelFor } from '@/composables/useTaxLabel';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import BalanceSummary from './Partials/BalanceSummary.vue';
+import DocumentsCard from './Partials/DocumentsCard.vue';
+import PaymentsCard from './Partials/PaymentsCard.vue';
+import { create as createInvoice } from '@/routes/invoices';
 import type {
     Contact,
     Customer,
+    CustomerBalance,
+    CustomerDocument,
+    CustomerPayment,
     CustomerReminderDraft,
     CustomerStatementOptions,
     Location,
+    Paginated,
 } from '@/types';
 import StatementAction from './Partials/StatementAction.vue';
 
@@ -55,7 +63,17 @@ const props = defineProps<{
     /** Null when nothing is owed. */
     reminder: CustomerReminderDraft | null;
     statement: CustomerStatementOptions;
+    /** One per currency invoiced in; empty before the first invoice. */
+    balances: CustomerBalance[];
+    documents: Paginated<CustomerDocument>;
+    /** The latest few, newest first. */
+    payments: CustomerPayment[];
 }>();
+
+/** The create form, opened with this customer and their address filled in. */
+const newInvoiceUrl = computed(() =>
+    createInvoice.url({ query: { customer: props.customer.id } }),
+);
 
 // The edit form (libphonenumber) and the reminder (the email editor) load on
 // first use rather than with the page. See useLazyDialog.
@@ -242,7 +260,7 @@ const showArchived = ref(false);
                     <button
                         v-if="can('update')"
                         type="button"
-                        class="cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
+                        class="cursor-pointer rounded-md bg-card px-4 py-2 text-sm font-medium text-soft-foreground shadow-sm ring-1 ring-input hover:bg-muted"
                         :aria-busy="formDialog.busy"
                         v-on="formDialog.intent"
                         @click="openEdit"
@@ -254,11 +272,21 @@ const showArchived = ref(false);
                         />
                         Edit Customer
                     </button>
+                    <Link
+                        v-if="can('create')"
+                        :href="newInvoiceUrl"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
+                    >
+                        <Plus class="-ml-0.5 size-4" aria-hidden="true" />
+                        New invoice
+                    </Link>
                 </div>
             </div>
         </template>
 
         <div class="space-y-6 py-4">
+            <BalanceSummary :balances="balances" />
+
             <!-- Details -->
             <div class="bg-card p-6 shadow-sm sm:rounded-lg">
                 <h3 class="mb-4 text-sm font-medium text-foreground">
@@ -383,6 +411,10 @@ const showArchived = ref(false);
                     </li>
                 </ul>
             </div>
+
+            <DocumentsCard :documents="documents" />
+
+            <PaymentsCard :payments="payments" />
 
             <!-- Locations -->
             <div class="bg-card shadow-sm sm:rounded-lg">
