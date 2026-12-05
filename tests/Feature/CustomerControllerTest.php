@@ -15,6 +15,24 @@ test('can render customer index page', function () {
         ->assertInertia(fn ($page) => $page->component('Customers/Index'));
 });
 
+test('tells the list how many of its own customers are in Trash', function () {
+    // Another organization's Trash is not this one's. Made before signing in,
+    // since the helper otherwise adds it to the signed-in user.
+    $other = createOrganizationWithLocation();
+    createCustomerWithLocation([], [], $other)->delete();
+
+    $organization = createOrganizationWithLocation();
+    $this->actingAs($organization->owner);
+
+    createCustomerWithLocation([], [], $organization);
+    createCustomerWithLocation([], [], $organization)->delete();
+    createCustomerWithLocation([], [], $organization)->delete();
+
+    $this->get('/customers')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('trashedCount', 2));
+});
+
 test('index shows paginated customers', function () {
     $organization = createOrganizationWithLocation();
 
