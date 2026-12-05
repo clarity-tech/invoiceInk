@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.30.0](https://github.com/clarity-tech/invoiceInk/compare/v1.29.0...v1.30.0) (2026-12-05)
+
+
+### Features
+
+* download a customer's statement of account as a PDF ([4a333e2](https://github.com/clarity-tech/invoiceInk/commit/4a333e2285dcfec01b1461bf1ee5edf8b894ea33))
+* show list row actions as icons in fixed slots ([9a594fb](https://github.com/clarity-tech/invoiceInk/commit/9a594fbd59ad79ec1a2642b58fab8662c9502979))
+
 ## [1.29.0](https://github.com/clarity-tech/invoiceInk/compare/v1.28.2...v1.29.0) (2026-12-04)
 
 
