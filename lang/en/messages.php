@@ -76,7 +76,7 @@ return [
         'primary_location_updated' => 'Primary location updated successfully!',
         'customer_updated' => 'Customer updated successfully!',
         'customer_created_add_location' => 'Customer created successfully! Now add at least one location.',
-        'customer_deleted' => 'Customer deleted successfully!',
+        'customer_deleted' => 'Customer moved to trash. You can restore them from Trash.',
         'customer_restored' => 'Customer restored successfully!',
         'customer_permanently_deleted' => 'Customer permanently deleted.',
         'organization_updated' => 'Organization updated successfully!',

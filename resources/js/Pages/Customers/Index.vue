@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Link, useForm, router } from '@inertiajs/vue3';
-import { Loader2 } from 'lucide-vue-next';
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { Loader2, Trash2 } from 'lucide-vue-next';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import { customerFormDialog } from '@/Components/lazyDialogs';
+import { DropdownMenu, DropdownMenuItem } from '@/Components/ui/dropdown-menu';
 import { useLazyDialog } from '@/composables/useLazyDialog';
 import { formatLocationSummary } from '@/composables/useLocationFormat';
 import { usePermissions } from '@/composables/usePermissions';
@@ -163,6 +164,15 @@ function confirmDelete(customer: Customer) {
     customerToDelete.value = customer;
     confirmingDelete.value = true;
 }
+
+/**
+ * Names the customer, because the menu that opened the dialog is gone by now
+ * and nothing else on screen says which row is about to go.
+ */
+const trashMessage = computed(
+    () =>
+        `${customerToDelete.value?.name ?? 'This customer'} moves to Trash, where you can restore them. Deleting a customer for good is a separate step taken from there.`,
+);
 
 const deleting = ref(false);
 
@@ -450,36 +460,55 @@ function locationSummary(customer: Customer): string {
                                     </div>
                                 </td>
                                 <td
-                                    class="col-start-2 row-start-1 text-right text-sm whitespace-nowrap md:px-4 md:py-4"
+                                    class="col-start-2 row-start-1 text-sm whitespace-nowrap md:px-4 md:py-4"
                                 >
-                                    <button
-                                        v-if="can('update')"
-                                        type="button"
-                                        class="mr-3 cursor-pointer text-primary hover:text-primary-soft-foreground"
-                                        :aria-busy="
-                                            formDialog.opening === customer.id
-                                        "
-                                        v-on="formDialog.intent"
-                                        @click="openEdit(customer)"
+                                    <!--
+                                        Edit stays one click away; moving the
+                                        customer to trash sits behind the menu
+                                        so it no longer carries the same weight
+                                        as Edit on every row. The negative
+                                        margin keeps the larger tap targets
+                                        from making each row taller.
+                                    -->
+                                    <div
+                                        class="-my-2 -mr-2 flex items-center justify-end gap-0.5 md:-my-1.5"
                                     >
-                                        <Loader2
-                                            v-if="
+                                        <button
+                                            v-if="can('update')"
+                                            type="button"
+                                            class="inline-flex h-9 cursor-pointer items-center rounded-md px-2.5 font-medium text-primary transition-colors hover:bg-muted hover:text-primary-soft-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:h-8"
+                                            :aria-busy="
                                                 formDialog.opening ===
                                                 customer.id
                                             "
-                                            class="mr-1 inline size-3.5 animate-spin align-[-2px]"
-                                            aria-hidden="true"
-                                        />
-                                        Edit
-                                    </button>
-                                    <button
-                                        v-if="can('delete')"
-                                        type="button"
-                                        class="cursor-pointer text-destructive hover:text-destructive-soft-foreground"
-                                        @click="confirmDelete(customer)"
-                                    >
-                                        Delete
-                                    </button>
+                                            v-on="formDialog.intent"
+                                            @click="openEdit(customer)"
+                                        >
+                                            <Loader2
+                                                v-if="
+                                                    formDialog.opening ===
+                                                    customer.id
+                                                "
+                                                class="mr-1 inline size-3.5 animate-spin"
+                                                aria-hidden="true"
+                                            />
+                                            Edit
+                                        </button>
+                                        <DropdownMenu
+                                            v-if="can('delete')"
+                                            :label="`More actions for ${customer.name}`"
+                                        >
+                                            <DropdownMenuItem
+                                                variant="destructive"
+                                                @select="
+                                                    confirmDelete(customer)
+                                                "
+                                            >
+                                                <Trash2 aria-hidden="true" />
+                                                Move to trash
+                                            </DropdownMenuItem>
+                                        </DropdownMenu>
+                                    </div>
                                 </td>
                             </tr>
                         </template>
@@ -617,13 +646,13 @@ function locationSummary(customer: Customer): string {
             </div>
         </div>
 
-        <!-- Delete Confirmation -->
+        <!-- Move to trash confirmation -->
         <ConfirmationModal
             :restore-focus-to="listRegion"
             :show="confirmingDelete"
-            title="Delete Customer"
-            message="Delete this customer? You can restore them from Trash later."
-            confirm-label="Delete"
+            title="Move to trash"
+            :message="trashMessage"
+            confirm-label="Move to trash"
             :destructive="true"
             @confirm="deleteCustomer"
             @cancel="confirmingDelete = false"

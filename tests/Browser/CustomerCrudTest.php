@@ -100,26 +100,82 @@ it('opens edit form for a customer', function () {
         ->assertSee('Update Customer');
 });
 
-it('shows delete confirmation for a customer', function () {
+it('moves a customer to trash from the row menu', function () {
     $user = User::factory()->withPersonalTeam()->create([
         'email' => 'cust-delete@example.test',
     ]);
 
     $organization = createOrganizationWithLocation([], [], $user);
-    createCustomerWithLocation(
-        ['name' => 'Customer To Delete'],
-        [],
-        $organization
-    );
+    createCustomerWithLocation(['name' => 'Customer To Delete'], [], $organization);
+    createCustomerWithLocation(['name' => 'Customer To Keep'], [], $organization);
 
     $this->actingAs($user);
 
+    // Moving to trash is no longer a button on the row; it sits in the row's
+    // "⋯" menu, and still asks first.
     $page = $this->visit('/customers');
 
     $page->assertSee('Customer To Delete')
-        ->click('button.text-destructive:has-text("Delete")')
-        ->waitForText('Delete Customer')
-        ->assertSee('Delete this customer');
+        ->assertDontSee('Move to trash')
+        ->click('[aria-label="More actions for Customer To Delete"]')
+        ->click('[role=menuitem]:has-text("Move to trash")')
+        ->waitForText('Customer To Delete moves to Trash')
+        ->click('[role=dialog] button:has-text("Move to trash")')
+        ->waitForText('Customer moved to trash')
+        ->assertDontSee('Customer To Delete')
+        ->assertSee('Customer To Keep')
+        ->assertNoJavaScriptErrors();
+
+    $this->visit('/customers/trash')
+        ->assertSee('Customer To Delete')
+        ->assertDontSee('Customer To Keep');
+});
+
+it('reaches Move to trash from the keyboard', function () {
+    $user = User::factory()->withPersonalTeam()->create([
+        'email' => 'cust-delete-keys@example.test',
+    ]);
+
+    $organization = createOrganizationWithLocation([], [], $user);
+    createCustomerWithLocation(['name' => 'Customer To Delete'], [], $organization);
+    createCustomerWithLocation(['name' => 'Customer To Keep'], [], $organization);
+
+    $this->actingAs($user);
+
+    $trigger = '[aria-label="More actions for Customer To Delete"]';
+    $focusedText = 'function () { return (document.activeElement?.textContent || "").trim(); }';
+    $focusedLabel = 'function () { return document.activeElement?.getAttribute("aria-label"); }';
+    // The menu lives at the end of <body>, so Tab must carry on from the
+    // trigger rather than from the menu, which would leave the page.
+    $focusFollowsTrigger = <<<'JS'
+    function () {
+        const tabbable = Array.from(document.querySelectorAll('a[href], button:not([disabled]), input:not([disabled])'))
+            .filter((el) => el.tabIndex >= 0 && el.offsetParent !== null);
+        const trigger = document.querySelector('[aria-label="More actions for Customer To Delete"]');
+        return document.activeElement === tabbable[tabbable.indexOf(trigger) + 1];
+    }
+    JS;
+
+    $page = $this->visit('/customers');
+
+    // Enter opens the menu on its item; Escape closes it back to the button.
+    $page->keys($trigger, 'Enter')
+        ->assertScript($focusedText, 'Move to trash')
+        ->keys('[role=menuitem]', 'Escape')
+        ->assertNotPresent('[role=menu]')
+        ->assertScript($focusedLabel, 'More actions for Customer To Delete')
+        // Tab closes it and moves on to the control after the button.
+        ->keys($trigger, 'Enter')
+        ->keys('[role=menuitem]', 'Tab')
+        ->assertNotPresent('[role=menu]')
+        ->assertScript($focusFollowsTrigger)
+        // Down opens it too, and Enter on the item asks for confirmation.
+        ->keys($trigger, 'ArrowDown')
+        ->assertScript($focusedText, 'Move to trash')
+        ->keys('[role=menuitem]', 'Enter')
+        ->waitForText('Customer To Delete moves to Trash')
+        ->assertNotPresent('[role=menu]')
+        ->assertNoJavaScriptErrors();
 });
 
 it('shows validation errors for blank name and invalid email', function () {

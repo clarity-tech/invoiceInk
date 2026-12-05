@@ -221,17 +221,21 @@ describe('CustomerManagementFlow', () => {
         );
     });
 
-    it('delete flow: click delete -> shows confirmation -> confirm -> optimistic delete', async () => {
+    it('delete flow: menu -> move to trash -> confirmation -> confirm -> optimistic delete', async () => {
         const c = makeCustomerWithCount({ id: 99, name: 'Delete Me' });
         const wrapper = mountComponent({
             customers: makePaginatedCustomers([c]),
         });
 
-        // Step 1: Click delete
-        const deleteBtn = wrapper
-            .findAll('button')
-            .find((b) => b.text() === 'Delete');
-        await deleteBtn!.trigger('click');
+        // Step 1: Open the row's menu and choose Move to trash
+        await wrapper
+            .get('[aria-label="More actions for Delete Me"]')
+            .trigger('click');
+        await flushPromises();
+        const trashItem = wrapper
+            .findAll('[role="menuitem"]')
+            .find((b) => b.text() === 'Move to trash');
+        await trashItem!.trigger('click');
 
         // Step 2: Confirmation modal appears
         expect(wrapper.find('[data-testid="confirm-modal"]').exists()).toBe(
