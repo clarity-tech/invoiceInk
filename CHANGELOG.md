@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.31.0](https://github.com/clarity-tech/invoiceInk/compare/v1.30.1...v1.31.0) (2026-12-05)
+
+
+### Features
+
+* filter the invoice list by customer, period, currency and overdue ([7c1c074](https://github.com/clarity-tech/invoiceInk/commit/7c1c0740295cb6fdda4091deadf7c4e80247cc5f))
+* link Trash from under the invoice list, not the header ([80affc3](https://github.com/clarity-tech/invoiceInk/commit/80affc3c6439bdc8df1d32799cddcf559c34945e))
+* one New invoice split button in the invoices list header ([a24d2f3](https://github.com/clarity-tech/invoiceInk/commit/a24d2f30de4b02a4061dbe21b4892a893a4f4717))
+
 ## [1.30.1](https://github.com/clarity-tech/invoiceInk/compare/v1.30.0...v1.30.1) (2026-12-05)
 
 
