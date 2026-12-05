@@ -53,6 +53,10 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
                 'info' => $request->session()->get('info'),
                 'message' => $request->session()->get('message'),
+                // The URL that undoes what `success` reports, such as the
+                // restore route after a move to Trash. FlashMessages turns it
+                // into a Restore button.
+                'restore' => $request->session()->get('restore'),
             ],
             'emailDefaults' => fn () => config('app.invoice_email'),
         ];

@@ -420,6 +420,8 @@ export interface SharedProps {
         error: string | null;
         info: string | null;
         message: string | null;
+        /** URL to POST to undo what `success` reports, e.g. a restore route. */
+        restore: string | null;
     };
 }
 
