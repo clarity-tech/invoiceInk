@@ -9,6 +9,7 @@ use App\Enums\IndianState;
 use App\Enums\InvoiceStatus;
 use App\Models\Scopes\OrganizationScope;
 use App\Support\EmailRecipients;
+use App\ValueObjects\SearchAmount;
 use App\ValueObjects\ShareLink;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -283,6 +284,51 @@ class Invoice extends Model implements HasMedia
     public function scopeForOrganization(Builder $query, int $organizationId): Builder
     {
         return $query->where('organization_id', $organizationId);
+    }
+
+    /**
+     * Documents a list search finds: the term anywhere in the number, the
+     * customer's name, the subject or the notes, or, when the term reads as an
+     * amount, a total equal to it (see SearchAmount for how it is read).
+     *
+     * Every alternative sits inside one where() group, so the search narrows
+     * whatever else the query already filters on (type, status, the
+     * organization) instead of OR-ing around it.
+     *
+     * `%` and `_` in the term are matched literally. The escape character is
+     * `!` rather than a backslash because MySQL and SQLite disagree on how a
+     * backslash is written inside the ESCAPE clause.
+     *
+     * @param  Builder<Invoice>  $query
+     */
+    public function scopeSearch(Builder $query, string $term): Builder
+    {
+        $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
+        $like = fn (string $column): string => "{$column} like ? escape '!'";
+        $amount = SearchAmount::fromTerm($term);
+
+        return $query->where(function (Builder $query) use ($pattern, $like, $amount) {
+            $query->whereRaw($like('invoice_number'), [$pattern])
+                ->orWhereRaw($like('subject'), [$pattern])
+                ->orWhereRaw($like('notes'), [$pattern])
+                // The relation is withTrashed, so an archived customer's
+                // documents are still found by the customer's name.
+                ->orWhereHas('customer', fn (Builder $customer) => $customer->whereRaw($like('name'), [$pattern]));
+
+            if ($amount === null) {
+                return;
+            }
+
+            $query->orWhere(fn (Builder $query) => $query
+                ->where('currency', '!=', Currency::JPY)
+                ->where('total', $amount->minorUnits));
+
+            if ($amount->wholeUnits !== null) {
+                $query->orWhere(fn (Builder $query) => $query
+                    ->where('currency', Currency::JPY)
+                    ->where('total', $amount->wholeUnits));
+            }
+        });
     }
 
     public function organization(): BelongsTo

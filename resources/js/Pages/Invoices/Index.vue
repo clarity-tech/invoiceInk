@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { Bell, Copy, Download } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { Bell, Copy, Download, Search } from 'lucide-vue-next';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
 import { formatDate } from '@/composables/useFormatDate';
 import { overdueLabel } from '@/composables/useOverdueLabel';
 import { usePermissions } from '@/composables/usePermissions';
@@ -34,6 +35,7 @@ const props = withDefaults(
         filters: {
             type: 'invoice' | 'estimate' | null;
             status: string | null;
+            search?: string | null;
             /** The page size in use; the server always sends it. */
             per_page?: number;
         };
@@ -98,11 +100,67 @@ const perPage = ref<number>(props.filters.per_page ?? props.pageSizes.default);
 const statusOptions = computed(() => props.statusOptionsByTab[activeTab.value]);
 
 /**
+ * Search runs on the server, so it spans every page rather than the rows this
+ * one holds, and it rides along with the tab and status like any other filter.
+ * Debounced so typing does not fire a request per keystroke; `preserveState`
+ * keeps the box focused across the round trip.
+ */
+const searchQuery = ref(props.filters.search ?? '');
+
+/**
+ * The term the list was last asked for. A box that already agrees with it
+ * needs no request, and the props that come back for it must not overwrite
+ * the box, which may be a few keys ahead by then.
+ */
+let requestedSearch = searchQuery.value;
+
+let searchTimeout: ReturnType<typeof setTimeout> | undefined;
+
+watch(searchQuery, (value) => {
+    clearTimeout(searchTimeout);
+
+    if (value.trim() === requestedSearch) {
+        return;
+    }
+
+    searchTimeout = setTimeout(applyFilters, 300);
+});
+
+// Inertia reuses this page for same-page visits, so Back to an unsearched list
+// would otherwise leave the old term in the box. Only a term this page did not
+// ask for is copied in: Back, Forward, or a link that carries one.
+watch(
+    () => props.filters.search,
+    (value) => {
+        const term = value ?? '';
+
+        if (term === requestedSearch) {
+            return;
+        }
+
+        requestedSearch = term;
+        searchQuery.value = term;
+    },
+);
+
+onUnmounted(() => {
+    clearTimeout(searchTimeout);
+});
+
+/** Whether the list is narrowed, so an empty one means "no match", not "none yet". */
+const isFiltered = computed(() =>
+    Boolean(props.filters.search || props.filters.status),
+);
+
+/**
  * Every filter change rebuilds the query from scratch, which also drops the
  * page number: page 3 of one filter is not page 3 of the next. The page size
  * is carried along, but left out at the default so the usual URL stays clean.
  */
 function applyFilters() {
+    // A tab or status change while a search is pending sends both at once.
+    clearTimeout(searchTimeout);
+
     const params: Record<string, string> = {};
 
     if (activeTab.value !== 'all') {
@@ -113,11 +171,23 @@ function applyFilters() {
         params.status = statusFilter.value;
     }
 
+    const search = searchQuery.value.trim();
+    requestedSearch = search;
+
+    if (search) {
+        params.search = search;
+    }
+
     if (perPage.value !== props.pageSizes.default) {
         params.per_page = String(perPage.value);
     }
 
     router.get('/invoices', params, { preserveState: true, replace: true });
+}
+
+function clearSearch() {
+    searchQuery.value = '';
+    applyFilters();
 }
 
 function setTab(tab: Tab) {
@@ -247,6 +317,32 @@ const tabs: { key: Tab; label: string }[] = [
                     >
                         {{ tab.label }}
                     </button>
+                </div>
+
+                <!--
+                    Between the tabs and the status, and the one control that
+                    grows: on a phone it wraps to a full-width row of its own.
+                -->
+                <div class="relative w-full sm:w-auto sm:min-w-64 sm:flex-1">
+                    <label for="invoice-search" class="sr-only">
+                        Search invoices and estimates
+                    </label>
+                    <Search
+                        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint-foreground"
+                        aria-hidden="true"
+                    />
+                    <!-- The shared control, not the select's older classes:
+                         it keeps 16px on a touch screen, so tapping it does
+                         not zoom the page on an iPhone. -->
+                    <Input
+                        id="invoice-search"
+                        v-model="searchQuery"
+                        type="search"
+                        enterkeyhint="search"
+                        autocomplete="off"
+                        placeholder="Search number, customer, notes or amount"
+                        class="pl-9"
+                    />
                 </div>
 
                 <label for="status-filter" class="sr-only">
@@ -664,7 +760,46 @@ const tabs: { key: Tab; label: string }[] = [
                             </td>
                         </tr>
                         <tr
-                            v-if="invoices.data.length === 0"
+                            v-if="invoices.data.length === 0 && isFiltered"
+                            class="block md:table-row"
+                        >
+                            <!--
+                                "No documents yet, create your first" is wrong
+                                when there are documents and none matched.
+                            -->
+                            <td
+                                colspan="6"
+                                class="block px-6 py-12 text-center md:table-cell"
+                            >
+                                <h3
+                                    class="text-sm font-semibold text-foreground"
+                                >
+                                    No documents match
+                                </h3>
+                                <p class="mt-1 text-sm text-muted-foreground">
+                                    <template v-if="filters.search">
+                                        Nothing matches “{{ filters.search }}”
+                                        here. Check the spelling, or try the
+                                        number, the customer or the amount.
+                                    </template>
+                                    <template v-else>
+                                        No documents have this status yet.
+                                    </template>
+                                </p>
+                                <Button
+                                    v-if="filters.search"
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    class="mt-4"
+                                    @click="clearSearch"
+                                >
+                                    Clear search
+                                </Button>
+                            </td>
+                        </tr>
+                        <tr
+                            v-if="invoices.data.length === 0 && !isFiltered"
                             class="block md:table-row"
                         >
                             <td

@@ -92,6 +92,14 @@ class InvoiceController extends Controller
             $query->where('status', $status);
         }
 
+        // Searched on the server so it spans every page, not only the rows the
+        // current one holds. Capped because a pasted paragraph is not a search.
+        $search = mb_substr(trim($request->string('search')->value()), 0, 100);
+
+        if ($search !== '') {
+            $query->search($search);
+        }
+
         // `remaining_balance` is an accessor and `is_overdue` is derived, so
         // neither is serialised by default. The list needs both per row: Total
         // alone overstates what is collectable on a part-paid document, and
@@ -111,6 +119,7 @@ class InvoiceController extends Controller
             'filters' => [
                 'type' => $type,
                 'status' => $status,
+                'search' => $search !== '' ? $search : null,
                 // The size actually used, so a rejected value does not linger
                 // in the picker.
                 'per_page' => $invoices->perPage(),
