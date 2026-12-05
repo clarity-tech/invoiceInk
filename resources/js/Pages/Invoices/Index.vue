@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
 import { Bell, Copy, Download } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
+import ListSortButton from '@/Components/Invoice/ListSortButton.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
+import { Select } from '@/Components/ui/select';
 import { formatDate } from '@/composables/useFormatDate';
 import { overdueLabel } from '@/composables/useOverdueLabel';
 import { usePermissions } from '@/composables/usePermissions';
@@ -28,12 +30,18 @@ interface PaginatedInvoices {
 /** The list's tabs: both document types, or one. */
 type Tab = 'all' | 'invoice' | 'estimate';
 
+/** The columns the server sorts by; see InvoiceListSort. */
+type SortColumn = 'number' | 'total' | 'issued' | 'due';
+type SortDirection = 'asc' | 'desc';
+
 const props = withDefaults(
     defineProps<{
         invoices: PaginatedInvoices;
         filters: {
             type: 'invoice' | 'estimate' | null;
             status: string | null;
+            sort?: SortColumn | null;
+            direction?: SortDirection | null;
             /** The page size in use; the server always sends it. */
             per_page?: number;
         };
@@ -97,6 +105,89 @@ const perPage = ref<number>(props.filters.per_page ?? props.pageSizes.default);
 
 const statusOptions = computed(() => props.statusOptionsByTab[activeTab.value]);
 
+const sortColumn = ref<SortColumn | null>(props.filters.sort ?? null);
+const sortDirection = ref<SortDirection | null>(
+    props.filters.direction ?? null,
+);
+
+// Back and Forward reuse this page without running setup again.
+watch(
+    () => [props.filters.sort, props.filters.direction] as const,
+    ([column, direction]) => {
+        sortColumn.value = column ?? null;
+        sortDirection.value = direction ?? null;
+    },
+);
+
+/**
+ * The direction a first click sorts in, as InvoiceListSort::COLUMNS has it:
+ * biggest totals and latest dates first, numbers and due dates in sequence.
+ */
+const firstDirection: Record<SortColumn, SortDirection> = {
+    number: 'asc',
+    total: 'desc',
+    issued: 'desc',
+    due: 'asc',
+};
+
+/**
+ * One click sorts, a second reverses, a third goes back to newest first: the
+ * order the list had before any column was clicked, which no header shows.
+ */
+function sortBy(column: SortColumn) {
+    if (sortColumn.value !== column) {
+        sortColumn.value = column;
+        sortDirection.value = firstDirection[column];
+    } else if (sortDirection.value === firstDirection[column]) {
+        sortDirection.value = firstDirection[column] === 'asc' ? 'desc' : 'asc';
+    } else {
+        sortColumn.value = null;
+        sortDirection.value = null;
+    }
+
+    applyFilters();
+}
+
+/** `aria-sort` for a header covering these columns, or none when unsorted. */
+function ariaSort(...columns: SortColumn[]) {
+    if (!sortColumn.value || !columns.includes(sortColumn.value)) {
+        return undefined;
+    }
+
+    return sortDirection.value === 'asc' ? 'ascending' : 'descending';
+}
+
+/**
+ * The headers are hidden on a phone, where rows are cards, so the same
+ * orders are offered there as one select. "" is the default, newest first.
+ */
+const sortOptions: { value: string; label: string }[] = [
+    { value: '', label: 'Newest first' },
+    { value: 'number:asc', label: 'Number, ascending' },
+    { value: 'number:desc', label: 'Number, descending' },
+    { value: 'total:desc', label: 'Total, highest first' },
+    { value: 'total:asc', label: 'Total, lowest first' },
+    { value: 'issued:desc', label: 'Date, newest first' },
+    { value: 'issued:asc', label: 'Date, oldest first' },
+    { value: 'due:asc', label: 'Due, soonest first' },
+    { value: 'due:desc', label: 'Due, latest first' },
+];
+
+const sortChoice = computed({
+    get: () =>
+        sortColumn.value ? `${sortColumn.value}:${sortDirection.value}` : '',
+    set: (value: string | number | null | undefined) => {
+        const [column, direction] = String(value ?? '').split(':') as [
+            SortColumn | '',
+            SortDirection | undefined,
+        ];
+
+        sortColumn.value = column || null;
+        sortDirection.value = column ? (direction ?? null) : null;
+        applyFilters();
+    },
+});
+
 /**
  * Every filter change rebuilds the query from scratch, which also drops the
  * page number: page 3 of one filter is not page 3 of the next. The page size
@@ -111,6 +202,11 @@ function applyFilters() {
 
     if (statusFilter.value) {
         params.status = statusFilter.value;
+    }
+
+    if (sortColumn.value && sortDirection.value) {
+        params.sort = sortColumn.value;
+        params.direction = sortDirection.value;
     }
 
     if (perPage.value !== props.pageSizes.default) {
@@ -267,6 +363,21 @@ const tabs: { key: Tab; label: string }[] = [
                         {{ label }}
                     </option>
                 </select>
+
+                <label for="sort-order" class="sr-only md:hidden">
+                    Sort by
+                </label>
+                <!-- The shared control: 16px on a touch screen, so tapping
+                     it does not zoom the page on an iPhone. -->
+                <Select id="sort-order" v-model="sortChoice" class="md:hidden">
+                    <option
+                        v-for="option in sortOptions"
+                        :key="option.value"
+                        :value="option.value"
+                    >
+                        {{ option.label }}
+                    </option>
+                </Select>
             </div>
 
             <!--
@@ -292,9 +403,15 @@ const tabs: { key: Tab; label: string }[] = [
                         <tr>
                             <th
                                 scope="col"
+                                :aria-sort="ariaSort('number')"
                                 class="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                             >
-                                Number
+                                <ListSortButton
+                                    label="Number"
+                                    :active="sortColumn === 'number'"
+                                    :direction="sortDirection"
+                                    @sort="sortBy('number')"
+                                />
                             </th>
                             <th
                                 scope="col"
@@ -304,9 +421,15 @@ const tabs: { key: Tab; label: string }[] = [
                             </th>
                             <th
                                 scope="col"
+                                :aria-sort="ariaSort('total')"
                                 class="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
                             >
-                                Total
+                                <ListSortButton
+                                    label="Total"
+                                    :active="sortColumn === 'total'"
+                                    :direction="sortDirection"
+                                    @sort="sortBy('total')"
+                                />
                             </th>
                             <th
                                 scope="col"
@@ -314,11 +437,31 @@ const tabs: { key: Tab; label: string }[] = [
                             >
                                 Status
                             </th>
+                            <!--
+                                The column shows both dates, the issue date
+                                over the due date, so it sorts by either. One
+                                aria-sort covers the cell; each button says
+                                for itself whether it is the one sorting.
+                            -->
                             <th
                                 scope="col"
+                                :aria-sort="ariaSort('issued', 'due')"
                                 class="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                             >
-                                Date
+                                <span class="inline-flex items-center gap-3">
+                                    <ListSortButton
+                                        label="Date"
+                                        :active="sortColumn === 'issued'"
+                                        :direction="sortDirection"
+                                        @sort="sortBy('issued')"
+                                    />
+                                    <ListSortButton
+                                        label="Due"
+                                        :active="sortColumn === 'due'"
+                                        :direction="sortDirection"
+                                        @sort="sortBy('due')"
+                                    />
+                                </span>
                             </th>
                             <th
                                 scope="col"
