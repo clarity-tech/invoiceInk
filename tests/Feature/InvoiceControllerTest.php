@@ -21,6 +21,26 @@ test('can render invoice list page', function () {
     );
 });
 
+test('tells the list how many of its own documents are in Trash', function () {
+    // Another organization's Trash is not this one's. Made before signing in,
+    // since the helper otherwise adds it to the signed-in user.
+    $other = createOrganizationWithLocation();
+    createInvoiceWithItems([], null, $other, createCustomerWithLocation([], [], $other))->delete();
+
+    $organization = createOrganizationWithLocation();
+    $customer = createCustomerWithLocation([], [], $organization);
+    $this->actingAs($organization->owner);
+
+    createInvoiceWithItems(['type' => 'invoice'], null, $organization, $customer);
+    createInvoiceWithItems(['type' => 'invoice'], null, $organization, $customer)->delete();
+    createInvoiceWithItems(['type' => 'estimate'], null, $organization, $customer)->delete();
+
+    // Both types count, whichever tab is open: Trash opens on "All".
+    $this->get('/invoices?type=invoice')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('trashedCount', 2));
+});
+
 test('can filter invoices by type', function () {
     $organization = createOrganizationWithLocation();
     $customer = createCustomerWithLocation([], [], $organization);

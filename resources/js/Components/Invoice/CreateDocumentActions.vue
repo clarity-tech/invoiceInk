@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { ChevronDown, FileText, Plus, Sparkles, Trash2 } from 'lucide-vue-next';
+import { ChevronDown, FileText, Plus, Sparkles } from 'lucide-vue-next';
 import { ref } from 'vue';
 import DraftFromDocumentDialog from './DraftFromDocumentDialog.vue';
 import { Button } from '@/Components/ui/button';
 import { DropdownMenu, DropdownMenuItem } from '@/Components/ui/dropdown-menu';
 import { usePermissions } from '@/composables/usePermissions';
 import { create as estimatesCreate } from '@/routes/estimates';
-import { create as invoicesCreate, trash } from '@/routes/invoices';
+import { create as invoicesCreate } from '@/routes/invoices';
 
 /**
  * The create actions in the Invoices & Estimates header.
@@ -15,8 +15,8 @@ import { create as invoicesCreate, trash } from '@/routes/invoices';
  * One primary: New invoice, which is what this page is visited to do most.
  * The other ways to start a document sit in the menu on its right-hand half,
  * so the header no longer carries two filled buttons of different colours
- * competing for the same click. Trash is a quiet text link: it is about
- * documents already gone, not about making one.
+ * competing for the same click. Trash is not here: it is about documents
+ * already gone, not about making one, so the list links it from underneath.
  *
  * The menu is the shared DropdownMenu, with its trigger dressed as the second
  * half of the primary button and drawing a chevron rather than its usual "⋯",
@@ -36,16 +36,6 @@ const draftOpen = ref(false);
 
 <template>
     <div class="ml-auto flex items-center gap-2">
-        <Button
-            :as="Link"
-            :href="trash.url()"
-            variant="ghost"
-            class="text-muted-foreground hover:text-foreground"
-        >
-            <Trash2 aria-hidden="true" />
-            Trash
-        </Button>
-
         <div v-if="can('create')" class="inline-flex rounded-md shadow-sm">
             <Button
                 :as="Link"

@@ -73,15 +73,16 @@ function () {
     const pdf = byText('PDF');
     if (pdf) out.pdf_link = contrast(toRgb(getComputedStyle(pdf).color), backdrop(pdf));
 
-    // The header's one filled button, and the quiet Trash link beside it,
-    // which has no fill of its own and is read against the header.
+    // The header's one filled button.
     const create = byText('New invoice');
     if (create) {
         const cs = getComputedStyle(create);
         out.create_invoice = contrast(toRgb(cs.color), toRgb(cs.backgroundColor));
     }
 
-    const trash = byText('Trash');
+    // The quiet Trash link under the list, which has no fill of its own and
+    // is read against the page.
+    const trash = byText('Open Trash');
     if (trash) out.trash_link = contrast(toRgb(getComputedStyle(trash).color), backdrop(trash));
 
     const tab = byText('Estimates');
@@ -99,7 +100,9 @@ function () {
 JS;
 
 it('meets AA contrast on the listing controls', function () {
-    [$user] = seedInvoiceListFixture();
+    [$user, $organization, $customer] = seedInvoiceListFixture();
+    // Trash is only linked once it holds something.
+    createInvoiceWithItems([], null, $organization, $customer)->delete();
     $this->actingAs($user);
 
     $ratios = visit('/invoices')->resize(1440, 900)->script(CONTRAST_JS);
