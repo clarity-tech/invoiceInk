@@ -54,6 +54,9 @@ class CustomerController extends Controller
         return Inertia::render('Customers/Index', [
             'customers' => $customers,
             'filters' => ['search' => $search],
+            // Trash is linked from under the list, and only when it holds
+            // something, so the page says how much is in it.
+            'trashedCount' => Customer::onlyTrashed()->count(),
             'currencies' => Currency::options(),
             'countries' => Country::options(),
             'countryNames' => Country::names(),

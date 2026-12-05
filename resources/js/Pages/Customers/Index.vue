@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, useForm, router } from '@inertiajs/vue3';
-import { Loader2, MessageCircle } from 'lucide-vue-next';
+import { Loader2, MessageCircle, Trash2 } from 'lucide-vue-next';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import { customerFormDialog } from '@/Components/lazyDialogs';
@@ -8,6 +8,7 @@ import { useLazyDialog } from '@/composables/useLazyDialog';
 import { formatLocationSummary } from '@/composables/useLocationFormat';
 import { usePermissions } from '@/composables/usePermissions';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { trash } from '@/routes/customers';
 import type { Customer, Contact } from '@/types';
 
 const { can } = usePermissions();
@@ -40,6 +41,8 @@ const props = defineProps<{
     indianStates: Record<string, string>;
     gstTreatments: Record<string, string>;
     filters: { search: string };
+    /** How many of the organization's customers are in Trash. */
+    trashedCount?: number;
 }>();
 
 const isMounted = ref(false);
@@ -194,6 +197,8 @@ function deleteCustomer() {
                 data: props.customers.data.filter((c: any) => c.id !== id),
                 total: Math.max(0, props.customers.total - 1),
             },
+            // So the Trash line under the list appears with the row's removal.
+            trashedCount: (props.trashedCount ?? 0) + 1,
         }))
         .delete(`/customers/${id}`, {
             preserveScroll: true,
@@ -243,12 +248,6 @@ function otherLocations(customer: ListedCustomer): string {
                     Customers
                 </h2>
                 <div class="flex gap-2">
-                    <a
-                        href="/customers/trash"
-                        class="rounded-md bg-card px-4 py-2 text-sm font-medium text-soft-foreground shadow-sm ring-1 ring-input hover:bg-muted"
-                    >
-                        Trash
-                    </a>
                     <button
                         v-if="can('create')"
                         type="button"
@@ -703,6 +702,29 @@ function otherLocations(customer: ListedCustomer): string {
                     </div>
                 </nav>
             </div>
+
+            <!--
+                Trash is visited rarely, and usually by someone scrolling for a
+                customer who is not in the list, so it is linked from under the
+                list rather than from beside Add Customer. It only appears once
+                there is something in it, as on the invoice list.
+            -->
+            <p
+                v-if="(trashedCount ?? 0) > 0"
+                class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"
+            >
+                <Trash2 class="size-4" aria-hidden="true" />
+                <span
+                    >{{ trashedCount }} deleted
+                    {{ trashedCount === 1 ? 'customer' : 'customers' }}</span
+                >
+                <span aria-hidden="true">&middot;</span>
+                <Link
+                    :href="trash.url()"
+                    class="font-medium text-soft-foreground underline underline-offset-2 hover:text-foreground"
+                    >Open Trash</Link
+                >
+            </p>
         </div>
 
         <!-- Delete Confirmation -->

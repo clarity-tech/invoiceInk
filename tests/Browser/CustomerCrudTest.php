@@ -122,6 +122,35 @@ it('shows delete confirmation for a customer', function () {
         ->assertSee('Delete this customer');
 });
 
+it('links Trash from under the list once a customer is deleted', function () {
+    $user = User::factory()->withPersonalTeam()->create([
+        'email' => 'cust-trash-link@example.test',
+    ]);
+
+    $organization = createOrganizationWithLocation([], [], $user);
+    createCustomerWithLocation(['name' => 'Northwind Traders'], [], $organization);
+    createCustomerWithLocation(['name' => 'Lakeside Clinic'], [], $organization);
+
+    $this->actingAs($user);
+
+    // Nothing in Trash yet, so nothing links to it; the header has only Add
+    // Customer.
+    $page = $this->visit('/customers')
+        ->assertSee('Northwind Traders')
+        ->assertDontSee('Open Trash')
+        ->assertDontSee('deleted customer');
+
+    $page->click('tr:has-text("Northwind Traders") button.text-destructive:has-text("Delete")')
+        ->waitForText('Delete Customer')
+        ->click('[role=dialog] button:has-text("Delete")')
+        ->waitForText('1 deleted customer')
+        ->assertSee('Open Trash')
+        ->click('a:has-text("Open Trash")')
+        ->waitForText('Northwind Traders')
+        ->assertPathIs('/customers/trash')
+        ->assertNoJavaScriptErrors();
+});
+
 it('shows validation errors for blank name and invalid email', function () {
     $user = User::factory()->withPersonalTeam()->create([
         'email' => 'cust-val@example.test',
