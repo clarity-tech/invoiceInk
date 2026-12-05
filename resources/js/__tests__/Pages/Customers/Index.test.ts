@@ -89,13 +89,34 @@ import CustomersIndex from '@/Pages/Customers/Index.vue';
 
 type CustomerWithCount = ReturnType<typeof makeCustomer> & {
     locations_count: number;
+    whatsapp_url?: string | null;
 };
 
-function makeCustomerWithCount(overrides = {}): CustomerWithCount {
+function makeCustomerWithCount(
+    overrides: Partial<CustomerWithCount> = {},
+): CustomerWithCount {
     return {
         ...makeCustomer(overrides),
         locations_count: 0,
+        ...overrides,
     } as CustomerWithCount;
+}
+
+const COLUMNS = { email: 2, phone: 3, location: 5 } as const;
+
+/** One cell of the first customer's row, by column. */
+function cell(
+    wrapper: ReturnType<typeof mountComponent>,
+    column: keyof typeof COLUMNS,
+) {
+    return wrapper.get(`tbody tr td:nth-child(${COLUMNS[column]})`);
+}
+
+/** The separate lines of the Location cell. */
+function locationLines(wrapper: ReturnType<typeof mountComponent>) {
+    return cell(wrapper, 'location')
+        .findAll('div')
+        .map((line) => line.text());
 }
 
 function makePaginatedCustomers(
@@ -213,6 +234,145 @@ describe('Customers/Index', () => {
             customers: makePaginatedCustomers([c]),
         });
         expect(wrapper.text()).toContain('Mumbai, Maharashtra');
+    });
+
+    it('links the email to a new message and the phone to a call', () => {
+        const c = makeCustomerWithCount({
+            emails: [makeContact({ email: 'billing@acme.test' })],
+            phone: '+919876543210',
+            formatted_phone: '+91 98765 43210',
+        });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        const email = wrapper.get('a[href^="mailto:"]');
+        expect(email.attributes('href')).toBe('mailto:billing@acme.test');
+        expect(email.text()).toBe('billing@acme.test');
+
+        // Dialled from the stored E.164 number, shown in the readable form.
+        const phone = wrapper.get('a[href^="tel:"]');
+        expect(phone.attributes('href')).toBe('tel:+919876543210');
+        expect(phone.text()).toBe('+91 98765 43210');
+    });
+
+    it('offers a WhatsApp chat when the server sends a link for the number', () => {
+        const c = makeCustomerWithCount({
+            name: 'Acme Labs',
+            whatsapp_url: 'https://wa.me/919876543210',
+        });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        const chat = wrapper.get('a[href^="https://wa.me/"]');
+        expect(chat.attributes('href')).toBe('https://wa.me/919876543210');
+        expect(chat.attributes('aria-label')).toBe(
+            'Chat with Acme Labs on WhatsApp',
+        );
+        expect(chat.attributes('target')).toBe('_blank');
+        expect(chat.attributes('rel')).toBe('noopener noreferrer');
+    });
+
+    it('offers no WhatsApp chat for a number the server gave no link', () => {
+        // A landline: the server sends null, and WhatsApp would refuse it.
+        const c = makeCustomerWithCount({ whatsapp_url: null });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        expect(wrapper.find('a[href^="tel:"]').exists()).toBe(true);
+        expect(wrapper.find('a[href^="https://wa.me/"]').exists()).toBe(false);
+    });
+
+    it('marks a missing phone with a quiet dash rather than a hyphen', () => {
+        const c = makeCustomerWithCount({
+            phone: null,
+            formatted_phone: null,
+            whatsapp_url: null,
+        });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        const phone = cell(wrapper, 'phone');
+        expect(phone.find('a').exists()).toBe(false);
+        expect(phone.get('[aria-hidden="true"]').text()).toBe('—');
+        // Screen readers hear words, not a dash.
+        expect(phone.get('.sr-only').text()).toBe('No phone');
+        expect(phone.text()).not.toContain('-');
+    });
+
+    it('marks a missing email the same way', () => {
+        const c = makeCustomerWithCount({ emails: [] });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        const email = cell(wrapper, 'email');
+        expect(email.find('a').exists()).toBe(false);
+        expect(email.get('[aria-hidden="true"]').text()).toBe('—');
+        expect(email.get('.sr-only').text()).toBe('No email');
+    });
+
+    it('adds no count under the address of a customer with one location', () => {
+        const c = makeCustomerWithCount({ locations_count: 1 });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        expect(locationLines(wrapper)).toEqual(['Mumbai, Maharashtra']);
+    });
+
+    it.each([
+        [2, '+1 more location'],
+        [4, '+3 more locations'],
+    ])('notes the other locations of a customer with %i', (count, label) => {
+        const c = makeCustomerWithCount({ locations_count: count });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        expect(locationLines(wrapper)).toEqual(['Mumbai, Maharashtra', label]);
+    });
+
+    it('says when a customer has no locations yet', () => {
+        const c = makeCustomerWithCount({
+            primary_location: undefined,
+            primary_location_id: null,
+            locations_count: 0,
+        });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        expect(locationLines(wrapper)).toEqual(['No locations yet']);
+    });
+
+    it('gives the count when there is no primary address to show', () => {
+        const c = makeCustomerWithCount({
+            primary_location: undefined,
+            primary_location_id: null,
+            locations_count: 2,
+        });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        expect(locationLines(wrapper)).toEqual(['2 locations']);
+    });
+
+    it('keeps the full name in a title for a name too long for two lines', () => {
+        const name =
+            'Riverbend Institute of Medical Sciences and Research Private Limited';
+        const c = makeCustomerWithCount({ name });
+        const wrapper = mountComponent({
+            customers: makePaginatedCustomers([c]),
+        });
+
+        const link = wrapper.get('tbody a');
+        expect(link.text()).toBe(name);
+        expect(link.attributes('title')).toBe(name);
     });
 
     it('shows empty state when no customers', () => {

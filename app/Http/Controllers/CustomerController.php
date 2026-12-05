@@ -44,7 +44,8 @@ class CustomerController extends Controller
             ->latest()
             ->orderBy('id')
             ->paginate(10)
-            ->withQueryString();
+            ->withQueryString()
+            ->through(fn (Customer $customer) => $customer->append('whatsapp_url'));
 
         $organization = $request->user()?->currentTeam;
 

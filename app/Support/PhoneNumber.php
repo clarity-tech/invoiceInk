@@ -53,4 +53,35 @@ class PhoneNumber
             return $number;
         }
     }
+
+    /**
+     * A wa.me link that opens a WhatsApp chat with a stored E.164 number,
+     * without saving it as a contact first.
+     *
+     * Only numbers that can be mobiles get one. WhatsApp answers a link to a
+     * landline with "phone number shared via url is invalid", so offering it
+     * for an office line would be a dead end. Plans that do not tell mobiles
+     * and landlines apart (the US and Canada) count as possible mobiles.
+     *
+     * @param  string|null  $number  An E.164 number.
+     * @return string|null The link, or null for a blank, invalid or landline number.
+     */
+    public static function whatsAppUrl(?string $number): ?string
+    {
+        if (blank($number)) {
+            return null;
+        }
+
+        try {
+            $phone = phone($number);
+
+            if (! $phone->isValid() || ! $phone->isOfType('mobile')) {
+                return null;
+            }
+
+            return 'https://wa.me/'.ltrim($phone->formatE164(), '+');
+        } catch (NumberParseException) {
+            return null;
+        }
+    }
 }
