@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.33.0](https://github.com/clarity-tech/invoiceInk/compare/v1.32.0...v1.33.0) (2026-12-06)
+
+
+### Features
+
+* show what is outstanding, overdue and paid this month above the list ([b97d416](https://github.com/clarity-tech/invoiceInk/commit/b97d4168a27d02e696290ddfbb9e2bbba237eda6))
+* sort the invoice list by number, total, date or due date ([8167336](https://github.com/clarity-tech/invoiceInk/commit/8167336a2edde370f9470d33f4b0306c487ac844))
+
 ## [1.32.0](https://github.com/clarity-tech/invoiceInk/compare/v1.31.0...v1.32.0) (2026-12-06)
 
 
