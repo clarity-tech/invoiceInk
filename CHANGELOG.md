@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.0](https://github.com/clarity-tech/invoiceInk/compare/v1.31.0...v1.32.0) (2026-12-06)
+
+
+### Features
+
+* link customer contacts and show only extra locations in the list ([a91bbed](https://github.com/clarity-tech/invoiceInk/commit/a91bbedd0c11df1f6531ddd7c3cd83964ae3281f))
+
 ## [1.31.0](https://github.com/clarity-tech/invoiceInk/compare/v1.30.1...v1.31.0) (2026-12-05)
 
 
