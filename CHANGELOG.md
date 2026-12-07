@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.0](https://github.com/clarity-tech/invoiceInk/compare/v1.34.0...v1.35.0) (2026-12-07)
+
+
+### Features
+
+* link customer Trash from under the list, not the header ([0fb0a75](https://github.com/clarity-tech/invoiceInk/commit/0fb0a75b75be5d97ff95b6bda0d76ad516c140da))
+
 ## [1.34.0](https://github.com/clarity-tech/invoiceInk/compare/v1.33.0...v1.34.0) (2026-12-07)
 
 
