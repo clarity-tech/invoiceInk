@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.34.0](https://github.com/clarity-tech/invoiceInk/compare/v1.33.0...v1.34.0) (2026-12-07)
+
+
+### Features
+
+* colour each document status by what it means ([4e0b449](https://github.com/clarity-tech/invoiceInk/commit/4e0b449930fe08c81192f8524c44495af160c831))
+* offer Restore in the message after moving something to Trash ([fd82435](https://github.com/clarity-tech/invoiceInk/commit/fd824355b5733cf4a4e6f8f54a9e4f7a21899ca4))
+* show where the account stands on the customer page ([eb4d88f](https://github.com/clarity-tech/invoiceInk/commit/eb4d88fb4be3cafc62b70b2233661cc9b9f5c53f))
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the frontend-dev group with 4 updates ([c617409](https://github.com/clarity-tech/invoiceInk/commit/c617409db6fde0309febe28e1947d57acff18476))
+* **deps:** bump the composer-runtime group with 2 updates ([ec36362](https://github.com/clarity-tech/invoiceInk/commit/ec36362dd04766ed4d7f0331e1e20f404aff7cb6))
+* **deps:** bump the frontend-runtime group with 4 updates ([3761b92](https://github.com/clarity-tech/invoiceInk/commit/3761b9267fbf1d75e04c7aa787915b0d9929198b))
+
 ## [1.33.0](https://github.com/clarity-tech/invoiceInk/compare/v1.32.0...v1.33.0) (2026-12-06)
 
 
