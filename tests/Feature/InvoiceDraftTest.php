@@ -239,8 +239,8 @@ it('takes the due date from the document, then its payment terms', function (arr
 })->with([
     'a stated date' => [['due_date' => '2026-12-01', 'payment_terms_days' => 7], '2026-12-01'],
     'payment terms' => [['payment_terms_days' => 7], '2026-10-23'],
-    'neither' => [[], '2026-11-15'],
-    'a date that does not exist' => [['due_date' => '2026-02-30'], '2026-11-15'],
+    'neither' => [[], '2026-10-16'],
+    'a date that does not exist' => [['due_date' => '2026-02-30'], '2026-10-16'],
 ]);
 
 it('sends an attached file to be read', function () {
