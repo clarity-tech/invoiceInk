@@ -68,7 +68,7 @@ class CustomerReminderMail extends Mailable
         $invoices = $this->invoices->sortBy('due_at')->values();
         $urls = $invoices->map(fn (Invoice $invoice): string => $invoice->shareUrl($expiresAt));
 
-        // Per currency, as in the table: amounts in different currencies are never added up.
+        // Per currency: amounts in different currencies are never added up.
         $totals = $invoices
             ->groupBy(fn (Invoice $invoice): string => $invoice->currency->value)
             ->map(fn (Collection $group, string $code): array => [
@@ -78,8 +78,9 @@ class CustomerReminderMail extends Mailable
             ->values();
 
         $html = view('emails.customer-reminder', [
+            // A customer is billed in one currency, so the preview names that one total.
             'preheader' => trans_choice('messages.reminder.preheader', $invoices->count(), [
-                'amount' => $totals->pluck('amount')->join(', ', ' and '),
+                'amount' => $totals->first()['amount'],
             ]),
             'customBody' => $this->customBody,
             'organization' => $organization,
