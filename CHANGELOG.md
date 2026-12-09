@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.36.0](https://github.com/clarity-tech/invoiceInk/compare/v1.35.0...v1.36.0) (2026-12-09)
+
+
+### Features
+
+* move a customer to trash from a row menu, and drop Edit from the list ([bb25f01](https://github.com/clarity-tech/invoiceInk/commit/bb25f01fc1d8072b53c83baa22efddadd07b755a))
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the frontend-dev group with 2 updates ([6287ec8](https://github.com/clarity-tech/invoiceInk/commit/6287ec8ef61f969fcb744fe190a70943b1f47bad))
+* **deps-dev:** bump vue-tsc ([343a11c](https://github.com/clarity-tech/invoiceInk/commit/343a11c965d7ad2cba9b5bcce314402360bfd779))
+
 ## [1.35.0](https://github.com/clarity-tech/invoiceInk/compare/v1.34.0...v1.35.0) (2026-12-07)
 
 
