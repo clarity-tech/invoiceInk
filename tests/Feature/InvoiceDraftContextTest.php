@@ -627,7 +627,7 @@ it('copies nothing but terms from history when no template is chosen', function 
         ->assertInertia(fn (Assert $page) => $page
             ->missing('defaults.notes')
             ->missing('defaults.tds_rate')
-            ->where('defaults.due_at', '2026-11-15'));
+            ->where('defaults.due_at', '2026-10-16'));
 });
 
 it("drops the customer's terms with the customer when they are archived before the draft is opened", function () {

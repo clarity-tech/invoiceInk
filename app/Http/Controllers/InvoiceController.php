@@ -295,7 +295,9 @@ class InvoiceController extends Controller
             'organization_location_id' => $organization?->primary_location_id,
             'invoice_numbering_series_id' => $defaultSeriesId,
             'issued_at' => now()->format('Y-m-d'),
-            'due_at' => now()->addDays(30)->format('Y-m-d'),
+            // An invoice is due when it is raised ("Due on Receipt") unless the
+            // user picks a term; an estimate's date is how long it stays valid.
+            'due_at' => now()->addDays($type === 'estimate' ? 30 : 0)->format('Y-m-d'),
             'currency' => $organization?->currency?->value ?? 'INR',
             ...(new SuggestedTerms((string) $organization?->default_terms))->toArray(),
         ];

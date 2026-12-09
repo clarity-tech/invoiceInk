@@ -33,6 +33,22 @@ test('create page renders with correct props', function () {
         );
 });
 
+test('a new invoice is due on the day it is issued', function () {
+    $this->get(route('invoices.create'))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('defaults.issued_at', now()->format('Y-m-d'))
+            ->where('defaults.due_at', now()->format('Y-m-d'))
+        );
+});
+
+test('a new estimate stays valid for 30 days', function () {
+    $this->get(route('estimates.create'))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('defaults.issued_at', now()->format('Y-m-d'))
+            ->where('defaults.due_at', now()->addDays(30)->format('Y-m-d'))
+        );
+});
+
 test('create page renders estimate type for estimates route', function () {
     $this->get(route('estimates.create'))
         ->assertStatus(200)
