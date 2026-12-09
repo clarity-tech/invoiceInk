@@ -61,3 +61,12 @@ test('team invitation subject is clean when the tag is disabled', function () {
 
     expect($email->getSubject())->not->toContain('Sent Using');
 });
+
+test('team invitation inbox preview names the team, not the brand header', function () {
+    $html = (new TeamInvitation($this->invitation))->render();
+
+    $preheader = 'Accept your invitation to join '.$this->organization->name.' on '.config('app.name').'.';
+
+    expect($html)->toMatch('/<body[^>]*>\s*<span style="[^"]*display: ?none[^"]*">'.preg_quote(e($preheader), '/').'/')
+        ->and($html)->toContain('src="cid:'.config('branding.logo_cid').'" alt=""');
+});

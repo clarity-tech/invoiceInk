@@ -42,6 +42,14 @@ return [
         'do_not_reply' => 'This is an automated email. Please do not reply to this message.',
         'email_footer' => 'This email was sent by :organization (:website)',
         'powered_by' => 'Invoicing powered by',
+
+        // Hidden inbox-preview (preheader) lines: what a mail client shows
+        // after the subject, in place of the first words it finds in the markup.
+        'preheader_invoice' => 'Invoice :number for :amount',
+        'preheader_invoice_due' => 'Invoice :number for :amount, due :date',
+        'preheader_estimate' => 'Estimate :number for :amount',
+        'preheader_estimate_valid' => 'Estimate :number for :amount, valid until :date',
+        'preheader_team_invitation' => 'Accept your invitation to join :team on :app.',
     ],
 
     'notifications' => [
@@ -171,6 +179,7 @@ return [
         'balance' => 'Balance due',
         'days_overdue' => ':days day overdue|:days days overdue',
         'total_due' => 'Total due (:currency)',
+        'preheader' => '{1} :count unpaid invoice, :amount outstanding|[2,*] :count unpaid invoices, :amount outstanding',
     ],
 
     'footer' => [

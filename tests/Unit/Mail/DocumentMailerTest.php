@@ -343,14 +343,100 @@ test('document mailer ships a dark-mode stylesheet without leaking dark styles i
     expect(substr_count($html, '#1e1e1e'))->toBe(1);
 });
 
-test('document mailer surfaces the brand slogan in the preheader and header', function () {
+test('document mailer keeps the brand slogan in the header but out of the inbox preview', function () {
     $invoice = createInvoiceWithItems(['invoice_number' => 'INV-BRAND-002']);
 
     $mailer = new DocumentMailer($invoice, new ContactCollection([['name' => 'R', 'email' => 'r@test.com']]));
     $html = $mailer->renderHtml();
 
-    // Slogan appears in both the hidden preheader and the slim platform header.
-    expect(substr_count($html, (string) config('branding.slogan')))->toBeGreaterThanOrEqual(2);
+    // The slogan is the visible header line only. It used to double as the
+    // hidden preheader, so every inbox listed "Invoices that get paid faster."
+    // after the subject, ahead of the words of the email itself.
+    expect(substr_count($html, (string) config('branding.slogan')))->toBe(1);
+});
+
+test('inbox preview starts with the invoice summary, then invisible filler, never the header text', function () {
+    $invoice = createInvoiceWithItems([
+        'invoice_number' => 'INV-PREVIEW-001',
+        'total' => 11800,
+        'amount_paid' => 0,
+        'due_at' => '2026-12-24',
+    ]);
+
+    $html = (new DocumentMailer($invoice, new ContactCollection([['name' => 'R', 'email' => 'r@test.com']])))->renderHtml();
+
+    $preheader = 'Invoice INV-PREVIEW-001 for ₹118.00, due 24 Dec 2026';
+
+    // First thing in the body, in a hidden element.
+    expect($html)->toMatch('/<body[^>]*>\s*<span style="display: ?none[^"]*">'.preg_quote($preheader, '/').'/');
+
+    // The only text between the preheader and the header wordmark is
+    // zero-width / non-breaking space filler, so a mail client that keeps
+    // reading to fill its preview line finds nothing to show.
+    $afterPreheader = substr($html, strpos($html, $preheader) + strlen($preheader));
+    $filler = html_entity_decode(strip_tags(substr($afterPreheader, 0, strpos($afterPreheader, 'Invoice<span'))), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+    expect(mb_strlen($filler))->toBeGreaterThan(100)
+        ->and(preg_replace('/[\x{200C}\x{00A0}\s]/u', '', $filler))->toBe('');
+});
+
+test('decorative brand marks have empty alt text so clients do not read the name twice', function () {
+    $invoice = createInvoiceWithItems(['invoice_number' => 'INV-ALT-001']);
+
+    $html = (new DocumentMailer($invoice, new ContactCollection([['name' => 'R', 'email' => 'r@test.com']])))->renderHtml();
+
+    expect($html)->toContain('src="cid:'.config('branding.logo_cid').'" alt=""')
+        ->and($html)->not->toContain('alt="'.config('app.name').'"');
+});
+
+test('inbox preview wording follows the document type and its dates', function (string $type, ?string $dueAt, string $expected, ?string $unexpected) {
+    $invoice = createInvoiceWithItems([
+        'type' => $type,
+        'invoice_number' => 'DOC-9',
+        'total' => 5000,
+        'amount_paid' => 0,
+        'due_at' => $dueAt,
+    ]);
+
+    $html = (new DocumentMailer($invoice, new ContactCollection([['name' => 'R', 'email' => 'r@test.com']])))->renderHtml();
+
+    expect($html)->toContain($expected);
+
+    // Without a date the line stops at the amount: no dangling clause.
+    if ($unexpected !== null) {
+        expect($html)->not->toContain($unexpected);
+    }
+})->with([
+    'invoice with due date' => ['invoice', '2026-12-24', 'Invoice DOC-9 for ₹50.00, due 24 Dec 2026', null],
+    'invoice without due date' => ['invoice', null, 'Invoice DOC-9 for ₹50.00', 'Invoice DOC-9 for ₹50.00,'],
+    'estimate with expiry' => ['estimate', '2026-12-24', 'Estimate DOC-9 for ₹50.00, valid until 24 Dec 2026', null],
+    'estimate without expiry' => ['estimate', null, 'Estimate DOC-9 for ₹50.00', 'Estimate DOC-9 for ₹50.00,'],
+]);
+
+test('inbox preview names the amount still owed on a part-paid invoice', function () {
+    $invoice = createInvoiceWithItems(['invoice_number' => 'INV-PART-1', 'total' => 10000, 'amount_paid' => 4000, 'due_at' => null]);
+
+    $html = (new DocumentMailer($invoice, new ContactCollection([['name' => 'R', 'email' => 'r@test.com']])))->renderHtml();
+
+    expect($html)->toContain('Invoice INV-PART-1 for ₹60.00')
+        ->and($html)->not->toContain('Invoice INV-PART-1 for ₹100.00');
+});
+
+test('inbox preview shows the total on an invoice that is fully paid', function () {
+    $invoice = createInvoiceWithItems(['invoice_number' => 'INV-PAID-1', 'total' => 10000, 'amount_paid' => 10000, 'due_at' => null]);
+
+    $html = (new DocumentMailer($invoice, new ContactCollection([['name' => 'R', 'email' => 'r@test.com']])))->renderHtml();
+
+    expect($html)->toContain('Invoice INV-PAID-1 for ₹100.00');
+});
+
+test('inbox preview escapes what is typed into the invoice number', function () {
+    $invoice = createInvoiceWithItems(['invoice_number' => 'INV-<b>1</b>', 'due_at' => null]);
+
+    $html = (new DocumentMailer($invoice, new ContactCollection([['name' => 'R', 'email' => 'r@test.com']])))->renderHtml();
+
+    expect($html)->toContain('Invoice INV-&lt;b&gt;1&lt;/b&gt; for')
+        ->and($html)->not->toContain('Invoice INV-<b>1</b> for');
 });
 
 test('platform header is rendered outside the customer body block', function () {

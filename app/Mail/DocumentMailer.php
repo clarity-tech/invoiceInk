@@ -102,6 +102,7 @@ class DocumentMailer extends Mailable
             'invoice' => $this->invoice,
             'shareLink' => $shareLink,
             'includeViewOnlineButton' => $this->includeViewOnlineButton,
+            'preheader' => $this->preheader(),
             'structuredData' => $this->invoiceMarkup(
                 $this->invoice,
                 $this->includeViewOnlineButton ? $shareLink->url : null,
@@ -109,6 +110,34 @@ class DocumentMailer extends Mailable
         ])->render();
 
         return (new CssToInlineStyles)->convert($html);
+    }
+
+    /**
+     * The inbox preview line: what the document is for and how much, not the
+     * brand slogan. The subject already names the document and the sender, so
+     * this adds the amount and the date it matters. An invoice shows what is
+     * still owed, falling back to the total once it is settled.
+     */
+    private function preheader(): string
+    {
+        $invoice = $this->invoice;
+        $isInvoice = $invoice->isInvoice();
+        $amount = $isInvoice && $invoice->remaining_balance > 0
+            ? $invoice->formatted_remaining_balance
+            : $invoice->formatted_total;
+
+        $key = match (true) {
+            $isInvoice && $invoice->due_at !== null => 'preheader_invoice_due',
+            $isInvoice => 'preheader_invoice',
+            $invoice->due_at !== null => 'preheader_estimate_valid',
+            default => 'preheader_estimate',
+        };
+
+        return __("messages.email.{$key}", [
+            'number' => $invoice->invoice_number,
+            'amount' => $amount,
+            'date' => $invoice->due_at?->format('j M Y'),
+        ]);
     }
 
     public function attachments(): array
