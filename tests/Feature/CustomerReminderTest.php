@@ -222,6 +222,26 @@ it('escapes what customers and admins type into the email', function () {
         ->and($html)->toContain('INV-&lt;b&gt;1&lt;/b&gt;')->not->toContain('INV-<b>1</b>');
 });
 
+it('previews how many invoices are unpaid and how much is outstanding', function (int $count, string $expected) {
+    [$organization, $customer] = customerWithOrganization();
+    $invoices = collect(range(1, $count))->map(fn () => owedInvoice($organization, $customer));
+
+    $draft = app(EmailTemplateService::class)->renderForCustomer($customer, EmailTemplateType::CustomerReminder);
+    $html = (new CustomerReminderMail(
+        $customer,
+        new Collection($invoices->all()),
+        new ContactCollection([['name' => '', 'email' => 'accounts@customer.test']]),
+        $draft['subject'],
+        $draft['body'],
+    ))->renderHtml();
+
+    expect($html)->toContain($expected)
+        ->and(substr_count($html, (string) config('branding.slogan')))->toBe(1);
+})->with([
+    'one invoice' => [1, '1 unpaid invoice, ₹118.00 outstanding'],
+    'several invoices' => [3, '3 unpaid invoices, ₹354.00 outstanding'],
+]);
+
 it('never sends a document variable as literal braces', function () {
     [$organization, $customer] = customerWithOrganization();
     app(EmailTemplateService::class)->save(

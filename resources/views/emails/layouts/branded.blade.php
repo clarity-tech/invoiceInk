@@ -381,7 +381,7 @@
 </head>
 
 <body style="margin: 0; padding: 0; background-color: #f4f4f4;">
-    <span style="display: none !important; visibility: hidden; opacity: 0; color: transparent; height: 0; width: 0; max-height: 0; max-width: 0; overflow: hidden; mso-hide: all;">{{ config('branding.slogan') }}</span>
+    @include('emails.partials.preheader', ['text' => $preheader ?? ''])
     <table role="presentation" class="email-wrapper" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f4">
         <tr>
             <td class="email-wrapper-cell" align="center">
@@ -393,7 +393,7 @@
                                  drop always shows); "Invoice" is live text Gmail auto-lightens on a
                                  dark background — unlike a baked lockup PNG, which would vanish. --}}
                             <a href="{{ \App\Support\Branding::attributedUrl('email', 'brand_header') }}" class="header-brand">
-                                <img src="{{ 'cid:'.config('branding.logo_cid') }}" alt="{{ config('app.name') }}" width="26" height="26" class="brand-mark"><span class="brand-name">Invoice<span class="brand-ink">Ink</span></span>
+                                <img src="{{ 'cid:'.config('branding.logo_cid') }}" alt="" width="26" height="26" class="brand-mark"><span class="brand-name">Invoice<span class="brand-ink">Ink</span></span>
                             </a>
                             <p class="brand-slogan">{{ config('branding.slogan') }}</p>
                         </td>
@@ -407,7 +407,7 @@
                 <div class="platform-footer">
                     <p class="powered-by">{{ __('messages.email.powered_by') }}</p>
                     <a href="{{ \App\Support\Branding::poweredByUrl('email') }}" class="footer-brand">
-                        <img src="{{ 'cid:'.config('branding.logo_cid') }}" alt="{{ config('app.name') }}" width="22" height="22" class="brand-mark"><span class="brand-name">Invoice<span class="brand-ink">Ink</span></span>
+                        <img src="{{ 'cid:'.config('branding.logo_cid') }}" alt="" width="22" height="22" class="brand-mark"><span class="brand-name">Invoice<span class="brand-ink">Ink</span></span>
                         </a>
                     <p class="brand-tagline">{{ config('branding.tagline') }}</p>
                 </div>

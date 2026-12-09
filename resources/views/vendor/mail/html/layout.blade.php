@@ -98,6 +98,7 @@ color: #d6d3e0 !important;
 {!! $head ?? '' !!}
 </head>
 <body>
+@include('emails.partials.preheader', ['text' => $preheader ?? ''])
 
 <table class="wrapper" width="100%" cellpadding="0" cellspacing="0" role="presentation">
 <tr>

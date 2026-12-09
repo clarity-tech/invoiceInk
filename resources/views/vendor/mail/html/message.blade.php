@@ -1,4 +1,4 @@
-<x-mail::layout>
+<x-mail::layout :preheader="$preheader ?? ''">
 {{-- Header --}}
 <x-slot:header>
 <x-mail::header :url="config('app.url')">

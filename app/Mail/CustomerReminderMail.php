@@ -68,7 +68,19 @@ class CustomerReminderMail extends Mailable
         $invoices = $this->invoices->sortBy('due_at')->values();
         $urls = $invoices->map(fn (Invoice $invoice): string => $invoice->shareUrl($expiresAt));
 
+        // Per currency, as in the table: amounts in different currencies are never added up.
+        $totals = $invoices
+            ->groupBy(fn (Invoice $invoice): string => $invoice->currency->value)
+            ->map(fn (Collection $group, string $code): array => [
+                'currency' => $code,
+                'amount' => $group->first()->currency->formatAmount($group->sum('remaining_balance')),
+            ])
+            ->values();
+
         $html = view('emails.customer-reminder', [
+            'preheader' => trans_choice('messages.reminder.preheader', $invoices->count(), [
+                'amount' => $totals->pluck('amount')->join(', ', ' and '),
+            ]),
             'customBody' => $this->customBody,
             'organization' => $organization,
             'location' => $organization?->primaryLocation,
@@ -85,14 +97,7 @@ class CustomerReminderMail extends Mailable
                 ->filter()
                 ->values()
                 ->all(),
-            // Per currency: amounts in different currencies are never added up.
-            'totals' => $invoices
-                ->groupBy(fn (Invoice $invoice): string => $invoice->currency->value)
-                ->map(fn (Collection $group, string $code): array => [
-                    'currency' => $code,
-                    'amount' => $group->first()->currency->formatAmount($group->sum('remaining_balance')),
-                ])
-                ->values(),
+            'totals' => $totals,
         ])->render();
 
         return (new CssToInlineStyles)->convert($html);
