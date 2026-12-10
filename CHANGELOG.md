@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.36.1](https://github.com/clarity-tech/invoiceInk/compare/v1.36.0...v1.36.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump vue-tsc ([7288665](https://github.com/clarity-tech/invoiceInk/commit/72886651fa615bc182ee2f74cd28dabce4d211a9))
+* show a useful inbox preview instead of the brand slogan ([653e697](https://github.com/clarity-tech/invoiceInk/commit/653e697960b27ab0150f907eb094a916b55fb383))
+
+
+### Refactoring
+
+* name one total in the reminder preview ([9f4a99c](https://github.com/clarity-tech/invoiceInk/commit/9f4a99c346429a8d98a772487b6a26dbd613ad37))
+
 ## [1.36.0](https://github.com/clarity-tech/invoiceInk/compare/v1.35.0...v1.36.0) (2026-12-09)
 
 
