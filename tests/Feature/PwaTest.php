@@ -110,6 +110,41 @@ test('the app shell links the manifest and tells the page to register the worker
         ->assertSee('<meta name="theme-color" content="#7c3aed">', false);
 });
 
+test('the app shell has a launch splash that only an installed app shows', function () {
+    $html = $this->get('/login')->assertOk()->getContent();
+
+    // Off by default; a script switches it on, before the first paint, when the
+    // page runs as an installed app. A browser tab and a crawler never match.
+    expect($html)
+        ->toContain('#boot-splash { display: none; }')
+        ->toContain('html.is-app #boot-splash {')
+        ->toContain("document.documentElement.classList.add('is-app')")
+        ->toContain('(display-mode: standalone)')
+        ->toContain('window.navigator.standalone === true')
+        ->toContain('@media (prefers-reduced-motion: reduce)');
+
+    // Before the mount point, so it is on screen while the bundle loads, and
+    // with no text of its own for a screen reader or a crawler to pick up.
+    expect(strpos($html, '<div id="boot-splash" aria-hidden="true">'))
+        ->toBeLessThan(strpos($html, '<div id="app"'));
+
+    preg_match('#<div id="boot-splash"[^>]*>(.*?)</div>#s', $html, $splash);
+
+    expect(trim(strip_tags($splash[1])))->toBe('');
+});
+
+test('the launch splash opens on the colour the system splash is drawn in', function () {
+    $manifest = json_decode(file_get_contents(public_path('manifest.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+
+    // Android paints the manifest's background_color behind the icon until the
+    // first frame; the splash has to start on that colour or the screen jumps.
+    expect($manifest['background_color'])->toBe('#f3f4f6')
+        ->and($this->get('/login')->getContent())
+        ->toMatch('/html\.is-app #boot-splash \{[^}]*background: #f3f4f6;/')
+        ->toContain('html.is-app { background: #f3f4f6; }')
+        ->toContain('html.is-app.dark #boot-splash { background: #030712; }');
+});
+
 test('the app shell tells the page to remove the worker while the PWA is switched off', function () {
     config(['app.pwa_enabled' => false]);
 
