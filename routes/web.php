@@ -42,6 +42,13 @@ Route::get('/sw.js', ServiceWorkerController::class)
     ->withoutMiddleware('web')
     ->name('pwa.service-worker');
 
+// The page the service worker shows while a cold server starts (resources/views/launch.blade.php).
+// Precached by the worker on install, so it has to answer for anyone, with no session or cookies.
+Route::get('/launch', fn () => response()->view('launch', [], 200, ['Cache-Control' => 'no-cache']))
+    ->withoutMiddleware('web')
+    ->middleware(AddNoIndexHeader::class)
+    ->name('pwa.launch');
+
 // Terms and Privacy Policy
 Route::get('/terms-of-service', [TermsOfServiceController::class, 'show'])->name('terms.show');
 Route::get('/privacy-policy', [PrivacyPolicyController::class, 'show'])->name('policy.show');

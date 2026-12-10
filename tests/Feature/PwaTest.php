@@ -158,6 +158,70 @@ test('the launch splash opens on the colour the system splash is drawn in', func
         ->toContain('html.is-app.dark #boot-splash { background: #030712; }');
 });
 
+test('the launch screen is a public page that waits for the server and then hands over to the app', function () {
+    $response = $this->get('/launch')->assertOk();
+    $html = $response->getContent();
+
+    // Precached by the worker's install step, which asks for it as anyone: no
+    // session started, no cookie set, and nothing for a search engine to index.
+    expect($response->headers->getCookies())->toBeEmpty()
+        ->and($response->headers->get('X-Robots-Tag'))->toContain('noindex')
+        ->and($html)->not->toContain('data-page');
+
+    // The splash from the app shell, always on (this page only exists for a
+    // launch), asking /up until the server answers and then going to the
+    // address it was opened at, minus the marker that routed it here.
+    expect($html)
+        ->toContain('class="is-app launching"')
+        ->toContain('<div id="boot-splash" aria-hidden="true" data-nosnippet>')
+        ->toContain('Invoices that get paid faster.')
+        ->toContain("fetch('/up'")
+        ->toContain("params.delete('source')")
+        ->toContain('location.replace(target)')
+        // It leaves by navigating, however long the server takes, so the app
+        // shell's 20s "bundle never loaded" backstop must not blank it.
+        ->toContain('html.launching #boot-splash { animation: none; }');
+});
+
+test('the launch screen only ever hands over to a path on this site', function () {
+    $html = $this->get('/launch')->assertOk()->getContent();
+
+    // A path starting "//" would be read as another host by location.replace().
+    expect($html)->toContain('/^\/[^\/\\\\]/.test(location.pathname)');
+});
+
+test('the launch screen shows the configured slogan', function () {
+    config(['branding.slogan' => 'Pay on time & stay friends.']);
+
+    $this->get('/launch')->assertOk()
+        ->assertSee('<p class="boot-splash-slogan">Pay on time &amp; stay friends.</p>', false);
+});
+
+test('the app shell skips the slogan reveal when the launch screen has already played it', function () {
+    $html = $this->get('/login')->assertOk()->getContent();
+
+    expect($html)
+        ->toContain("window.sessionStorage.getItem('splash-warm')")
+        ->toContain("document.documentElement.classList.add('splash-warm')")
+        ->toMatch('/html\.splash-warm #boot-splash \.boot-splash-slogan \{[^}]*mask: none;/')
+        // What the launch screen writes is what the shell reads.
+        ->and($this->get('/launch')->getContent())
+        ->toContain("window.sessionStorage.setItem('splash-warm', '1')");
+});
+
+test('the service worker\'s launch route is the manifest\'s start url, and the launch page is precached', function () {
+    $manifest = json_decode(file_get_contents(public_path('manifest.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+    $launch = file_get_contents(resource_path('js/pwa/launchScreen.ts'));
+    $build = file_get_contents(base_path('vite.config.ts'));
+
+    // If the start url moves, the launch screen would silently stop covering it.
+    expect($manifest['start_url'])->toBe('/dashboard?source=pwa')
+        ->and($launch)
+        ->toContain("const START_PATH = '/dashboard';")
+        ->toContain("url.searchParams.get('source') === 'pwa'")
+        ->and($build)->toContain("{ url: '/launch', revision: launchScreenRevision }");
+});
+
 test('the app shell tells the page to remove the worker while the PWA is switched off', function () {
     config(['app.pwa_enabled' => false]);
 

@@ -20,10 +20,10 @@
  * because it is configurable and these are files; the splash writes it in a
  * moment later, on the same background, so nothing jumps.
  */
-import { chromium } from 'playwright';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { background, screens } = JSON.parse(

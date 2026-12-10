@@ -1,8 +1,17 @@
 /// <reference lib="webworker" />
 import { ExpirationPlugin } from 'workbox-expiration';
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
+import {
+    cleanupOutdatedCaches,
+    matchPrecache,
+    precacheAndRoute,
+} from 'workbox-precaching';
 import { registerRoute } from 'workbox-routing';
 import { CacheFirst, NetworkOnly } from 'workbox-strategies';
+import {
+    LAUNCH_URL,
+    handleLaunch,
+    isLaunchNavigation,
+} from './pwa/launchScreen';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -15,7 +24,13 @@ button{margin-top:16px;padding:10px 20px;border:0;border-radius:8px;background:#
 <body><div><h1>You're offline</h1><p>InvoiceInk needs a connection to load your invoices.</p>
 <button onclick="location.reload()">Try again</button></div></body></html>`;
 
-// The entry bundle is precached by vite-plugin-pwa at build time; the other
+const offlineResponse = () =>
+    new Response(OFFLINE_HTML, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    });
+
+// The entry bundle and the launch screen (see below) are precached by
+// vite-plugin-pwa at build time; the other
 // (content-hashed, immutable) build chunks are cached the first time they load.
 // Pages and data are never cached (invoices must not be stale): they always
 // hit the network, and a failed navigation falls back to a small offline page.
@@ -37,17 +52,26 @@ registerRoute(
         ],
     }),
 );
+// Launching the installed app is the one navigation that can land on a server
+// that is still starting up (about eight seconds when it has scaled to zero),
+// and it would otherwise open on an empty window. This route has to come before
+// the general navigation one: Workbox uses the first that matches.
+registerRoute(
+    ({ request, url }) => isLaunchNavigation(request, url),
+    ({ event, request }) =>
+        handleLaunch({
+            // The preload is the request the browser already started; fetching again would send two.
+            network: async () =>
+                (await (event as FetchEvent).preloadResponse) ?? fetch(request),
+            launchScreen: async () => matchPrecache(LAUNCH_URL),
+            offline: offlineResponse,
+            keepAlive: (work) => event.waitUntil(work),
+        }),
+);
 registerRoute(
     ({ request }) => request.mode === 'navigate',
     new NetworkOnly({
-        plugins: [
-            {
-                handlerDidError: async () =>
-                    new Response(OFFLINE_HTML, {
-                        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-                    }),
-            },
-        ],
+        plugins: [{ handlerDidError: async () => offlineResponse() }],
     }),
 );
 

@@ -16,6 +16,11 @@
     It leaves by itself: once Vue has put anything inside #app, :has() fades it
     out, with no code in app.ts. The last animation is a backstop that hides it
     after 20s, so a bundle that never loads cannot leave it spinning forever.
+
+    The launch screen (views/launch.blade.php) reuses this partial and hands
+    over to the real page through sessionStorage: it leaves a `splash-warm` flag,
+    which sets the class of the same name here, and the slogan is then shown
+    already revealed instead of wiping in a second time.
 --}}
 <script>
     (function () {
@@ -25,6 +30,13 @@
         if (window.matchMedia(installed).matches || window.navigator.standalone === true) {
             document.documentElement.classList.add('is-app');
         }
+
+        try {
+            if (window.sessionStorage.getItem('splash-warm')) {
+                window.sessionStorage.removeItem('splash-warm');
+                document.documentElement.classList.add('splash-warm');
+            }
+        } catch (e) {}
     })();
 </script>
 <style>
@@ -117,6 +129,11 @@
     html.is-app.dark #boot-splash .boot-splash-slogan {
         background-image: linear-gradient(100deg, #9ca3af 0 44%, #c4b5fd 50%, #9ca3af 56% 100%);
     }
+    html.splash-warm #boot-splash .boot-splash-slogan {
+        -webkit-mask: none;
+        mask: none;
+        animation: boot-splash-shimmer 2.6s linear infinite;
+    }
 
     @keyframes boot-splash-ring {
         0% { transform: scale(1); opacity: .6; }
@@ -145,6 +162,7 @@
         #boot-splash .boot-splash-ring { display: none; }
         #boot-splash .boot-splash-drop,
         #boot-splash .boot-splash-wave,
-        #boot-splash .boot-splash-slogan { animation: none; }
+        #boot-splash .boot-splash-slogan,
+        html.splash-warm #boot-splash .boot-splash-slogan { animation: none; }
     }
 </style>
