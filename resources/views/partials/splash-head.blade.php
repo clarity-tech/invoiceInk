@@ -82,9 +82,15 @@
     /*
      * The slogan, under the mark. It is revealed once from left to right by a soft
      * mask sliding across it, then a highlight keeps sweeping the same way while
-     * the app loads. System fonts on purpose: the web font has not arrived yet, and
-     * swapping it in would move the centred line. The element is as wide as its
-     * text (max-content) so both effects travel across the text, not the screen.
+     * the app loads. The element is as wide as its text (max-content) so both
+     * effects travel across the text, not the screen; the side padding gives the
+     * italic's overhang room, which the clipped background would otherwise cut off.
+     *
+     * An italic old-style serif, for a hand-set, crafted feel against the ink
+     * drop. Only fonts already on the device, so nothing has to download first and
+     * nothing swaps in and moves the centred line: Iowan Old Style is on every
+     * iPhone and Mac, Palatino Linotype on Windows, ui-serif is Apple's New York,
+     * and Android falls back to Noto Serif.
      */
     #boot-splash .boot-splash-slogan {
         position: absolute;
@@ -93,8 +99,9 @@
         transform: translateX(-50%);
         width: max-content;
         margin: 0;
-        font: 500 clamp(13px, 3.6vmin, 19px)/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        letter-spacing: .02em;
+        padding: 0 .4em;
+        font: italic 400 clamp(15px, 4.2vmin, 22px)/1.3 'Iowan Old Style', 'Palatino Linotype', Palatino, ui-serif, Georgia, 'Noto Serif', serif;
+        letter-spacing: .01em;
         white-space: nowrap;
         color: transparent;
         background: linear-gradient(100deg, #4b5563 0 44%, #7c3aed 50%, #4b5563 56% 100%) 100% 0 / 260% 100% no-repeat;
