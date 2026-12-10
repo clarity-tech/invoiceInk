@@ -123,14 +123,27 @@ test('the app shell has a launch splash that only an installed app shows', funct
         ->toContain('window.navigator.standalone === true')
         ->toContain('@media (prefers-reduced-motion: reduce)');
 
-    // Before the mount point, so it is on screen while the bundle loads, and
-    // with no text of its own for a screen reader or a crawler to pick up.
-    expect(strpos($html, '<div id="boot-splash" aria-hidden="true">'))
+    // Before the mount point, so it is on screen while the bundle loads. Hidden
+    // from assistive technology and kept out of search snippets; the only text
+    // in it is the brand slogan.
+    expect(strpos($html, '<div id="boot-splash" aria-hidden="true" data-nosnippet>'))
         ->toBeLessThan(strpos($html, '<div id="app"'));
 
     preg_match('#<div id="boot-splash"[^>]*>(.*?)</div>#s', $html, $splash);
 
-    expect(trim(strip_tags($splash[1])))->toBe('');
+    expect(trim(strip_tags($splash[1])))->toBe('Invoices that get paid faster.');
+});
+
+test('the launch splash shows the configured slogan, and no line at all without one', function () {
+    config(['branding.slogan' => 'Pay on time & stay friends.']);
+
+    $this->get('/login')->assertOk()
+        ->assertSee('<p class="boot-splash-slogan">Pay on time &amp; stay friends.</p>', false);
+
+    config(['branding.slogan' => '']);
+
+    $this->get('/login')->assertOk()
+        ->assertDontSee('<p class="boot-splash-slogan">', false);
 });
 
 test('the launch splash opens on the colour the system splash is drawn in', function () {

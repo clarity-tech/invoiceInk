@@ -9,7 +9,7 @@
 
     Self-contained on purpose: this runs before app.css and the bundle arrive,
     so it carries its own colours (the manifest's background_color for light,
-    Tailwind's gray-950 for dark) and has no image, font or script dependency.
+    Tailwind's gray-950 for dark) and has no image, web font or script dependency.
     Light is the manifest colour so the system splash Android draws from the
     manifest flows into this one without a jump.
 
@@ -40,6 +40,7 @@
         display: grid;
         place-items: center;
         background: #f3f4f6;
+        --boot-splash-size: clamp(104px, 30vmin, 176px);
         pointer-events: none;
         transition: opacity .25s ease, visibility 0s linear .25s;
         animation: boot-splash-giveup .01s linear 20s forwards;
@@ -53,7 +54,7 @@
     }
 
     #boot-splash svg {
-        width: clamp(104px, 30vmin, 176px);
+        width: var(--boot-splash-size);
         height: auto;
         overflow: visible;
     }
@@ -78,9 +79,40 @@
         animation: boot-splash-wave 2.4s linear infinite;
     }
 
+    /*
+     * The slogan, under the mark. It is revealed once from left to right by a soft
+     * mask sliding across it, then a highlight keeps sweeping the same way while
+     * the app loads. System fonts on purpose: the web font has not arrived yet, and
+     * swapping it in would move the centred line. The element is as wide as its
+     * text (max-content) so both effects travel across the text, not the screen.
+     */
+    #boot-splash .boot-splash-slogan {
+        position: absolute;
+        left: 50%;
+        top: calc(50% + var(--boot-splash-size) * .84);
+        transform: translateX(-50%);
+        width: max-content;
+        margin: 0;
+        font: 500 clamp(13px, 3.6vmin, 19px)/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        letter-spacing: .02em;
+        white-space: nowrap;
+        color: transparent;
+        background: linear-gradient(100deg, #4b5563 0 44%, #7c3aed 50%, #4b5563 56% 100%) 100% 0 / 260% 100% no-repeat;
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-mask: linear-gradient(90deg, #000 40%, transparent 60%) 0 0 / 250% 100% no-repeat;
+        mask: linear-gradient(90deg, #000 40%, transparent 60%) 0 0 / 250% 100% no-repeat;
+        animation:
+            boot-splash-reveal 1.1s cubic-bezier(.3, .7, .2, 1) .25s both,
+            boot-splash-shimmer 2.6s linear 1.5s infinite;
+    }
+    html.is-app.dark #boot-splash .boot-splash-slogan {
+        background-image: linear-gradient(100deg, #9ca3af 0 44%, #c4b5fd 50%, #9ca3af 56% 100%);
+    }
+
     @keyframes boot-splash-ring {
         0% { transform: scale(1); opacity: .6; }
-        100% { transform: scale(2.4); opacity: 0; }
+        100% { transform: scale(2.1); opacity: 0; }
     }
     @keyframes boot-splash-breathe {
         0%, 100% { transform: scale(1); }
@@ -89,6 +121,14 @@
     @keyframes boot-splash-wave {
         to { transform: translateX(48px); }
     }
+    @keyframes boot-splash-reveal {
+        from { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+        to { -webkit-mask-position: 0 0; mask-position: 0 0; }
+    }
+    @keyframes boot-splash-shimmer {
+        from { background-position: 100% 0; }
+        to { background-position: 0 0; }
+    }
     @keyframes boot-splash-giveup {
         to { opacity: 0; visibility: hidden; }
     }
@@ -96,6 +136,7 @@
     @media (prefers-reduced-motion: reduce) {
         #boot-splash .boot-splash-ring { display: none; }
         #boot-splash .boot-splash-drop,
-        #boot-splash .boot-splash-wave { animation: none; }
+        #boot-splash .boot-splash-wave,
+        #boot-splash .boot-splash-slogan { animation: none; }
     }
 </style>
