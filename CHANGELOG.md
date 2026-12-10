@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.37.0](https://github.com/clarity-tech/invoiceInk/compare/v1.36.2...v1.37.0) (2026-12-10)
+
+
+### Features
+
+* **pwa:** lead the splash slogan's font stack with Apple's New York ([27402dc](https://github.com/clarity-tech/invoiceInk/commit/27402dc390920565765fd20519eb9e7a2653d2e8))
+* **pwa:** set the launch splash slogan in an italic old-style serif ([9b768a5](https://github.com/clarity-tech/invoiceInk/commit/9b768a5d5005d8539b4b1ac77a92d719f914bc47))
+* **pwa:** show an animated brand splash while the installed app loads ([fdbd9a8](https://github.com/clarity-tech/invoiceInk/commit/fdbd9a85a224139229c86e7f88411826bf55d31e))
+* **pwa:** sweep the brand slogan in under the launch splash mark ([fff576c](https://github.com/clarity-tech/invoiceInk/commit/fff576c3d67d886ba2a3f9df9cae61ef95561ad1))
+
 ## [1.36.2](https://github.com/clarity-tech/invoiceInk/compare/v1.36.1...v1.36.2) (2026-12-10)
 
 
