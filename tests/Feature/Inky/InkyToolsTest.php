@@ -1,0 +1,350 @@
+<?php
+
+use App\Ai\Inky\AliasBook;
+use App\Ai\Inky\FigureCollector;
+use App\Ai\Inky\InkyRun;
+use App\Ai\Inky\Masker;
+use App\Ai\Tools\BusinessSnapshotTool;
+use App\Ai\Tools\CustomerPaymentHabitsTool;
+use App\Ai\Tools\CustomersOwingTool;
+use App\Ai\Tools\FindInvoicesTool;
+use App\Ai\Tools\InkyTool;
+use App\Ai\Tools\MonthlyTrendTool;
+use App\Ai\Tools\OutstandingAgingTool;
+use App\Enums\InvoiceStatus;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Services\DashboardFigures;
+use Illuminate\Support\Carbon;
+use Laravel\Ai\Tools\Request;
+
+/*
+ * Each tool is run the way the agent runs it: given the lookup's arguments it
+ * returns text for the model, with aliases and no names, and leaves a figure
+ * with the real names for the person.
+ *
+ * "Today" is Friday 4 December 2026. A dirham invoice carries an exchange rate
+ * of 22.5 to the rupee, so converted amounts are plain sums.
+ */
+
+beforeEach(function () {
+    $this->travelTo('2026-12-04 10:00:00');
+
+    $this->organization = createOrganizationWithLocation(['currency' => 'INR']);
+    $this->actingAs($this->organization->owner);
+
+    $this->northwind = createCustomerWithLocation(['name' => 'Northwind Traders'], [], $this->organization);
+    $this->lakeside = createCustomerWithLocation(['name' => 'Lakeside Clinic'], [], $this->organization);
+});
+
+/**
+ * Run a tool and return what the model got and what the person got.
+ *
+ * @param  class-string<InkyTool>  $tool
+ * @param  array<string, mixed>  $arguments
+ * @param  list<Customer>  $known  customers already named in the conversation, in alias order
+ * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>, 2: Masker}
+ */
+function runInkyTool(string $tool, array $arguments = [], array $known = []): array
+{
+    $organization = test()->organization;
+    $masker = new Masker($organization, new AliasBook);
+
+    foreach ($known as $customer) {
+        $masker->aliasFor($customer);
+    }
+
+    $run = new InkyRun($organization, $organization->owner, $masker, new FigureCollector, Carbon::now());
+    $result = json_decode((string) (new $tool($run))->handle(new Request($arguments)), true);
+
+    return [$result, $run->figures->drain(), $masker];
+}
+
+function inkyInvoice(array $attributes, Customer $customer, ?string $number = null): Invoice
+{
+    return createInvoiceWithItems(array_merge([
+        'status' => InvoiceStatus::SENT,
+        'currency' => 'INR',
+        'issued_at' => '2026-12-01',
+        'due_at' => '2027-01-05',
+        'subtotal' => 10000,
+        'tax' => 0,
+        'total' => 10000,
+        ...($number ? ['invoice_number' => $number] : []),
+    ], $attributes), null, test()->organization, $customer);
+}
+
+describe('business_snapshot', function () {
+    it('quotes the same figures as the dashboard', function () {
+        inkyInvoice(['total' => 50000], $this->northwind);
+        inkyInvoice(['total' => 30000, 'due_at' => '2026-11-20', 'issued_at' => '2026-11-05'], $this->lakeside);
+        $paid = inkyInvoice(['total' => 20000, 'status' => InvoiceStatus::PAID, 'amount_paid' => 20000], $this->northwind);
+        Payment::create(['invoice_id' => $paid->id, 'amount' => 20000, 'tds_amount' => 0, 'currency' => 'INR', 'payment_date' => '2026-12-02', 'payment_method' => 'bank_transfer']);
+
+        [$result, $figures] = runInkyTool(BusinessSnapshotTool::class, ['period' => 'this_month']);
+
+        $figuresService = app(DashboardFigures::class);
+        $stats = $figuresService->stats($figuresService->range('this_month'), $this->organization);
+
+        expect($result['invoiced']['minor'])->toBe($stats['total_revenue'])->toBe(70000)
+            ->and($result['collected']['minor'])->toBe($stats['total_collected'])->toBe(20000)
+            ->and($result['owed_now']['minor'])->toBe($stats['total_outstanding'])->toBe(80000)
+            ->and($result['overdue_now']['minor'])->toBe($stats['overdue_amount'])->toBe(30000)
+            ->and($result['overdue_now']['invoice_count'])->toBe(1)
+            ->and($result['invoiced']['display'])->toBe('₹700.00')
+            ->and($figures)->toHaveCount(1)
+            ->and($figures[0]['kind'])->toBe('stat')
+            ->and($figures[0]['stats'])->toHaveCount(4);
+    });
+
+    it('falls back to this month for a period it does not know', function () {
+        [$result] = runInkyTool(BusinessSnapshotTool::class, ['period' => 'next_decade']);
+
+        expect($result['period'])->toBe('This month');
+    });
+});
+
+describe('monthly_trend', function () {
+    it('matches the dashboard trend month for month, for any number of months', function () {
+        inkyInvoice(['total' => 40000, 'issued_at' => '2026-10-10'], $this->northwind);
+        inkyInvoice(['total' => 25000, 'issued_at' => '2026-12-02'], $this->lakeside);
+
+        [$result, $figures] = runInkyTool(MonthlyTrendTool::class, ['months' => 4]);
+
+        $expected = app(DashboardFigures::class)->monthlyTrend($this->organization, 4);
+
+        expect($result['months'])->toHaveCount(4)
+            ->and(array_column(array_column($result['months'], 'invoiced'), 'minor'))->toBe(array_column($expected, 'invoiced'))
+            ->and($figures[0]['kind'])->toBe('bars')
+            ->and($figures[0]['points'])->toHaveCount(4)
+            ->and($figures[0]['series'])->toHaveCount(2);
+    });
+
+    it('keeps the number of months within 2 to 12', function () {
+        expect(runInkyTool(MonthlyTrendTool::class, ['months' => 99])[0]['months'])->toHaveCount(12)
+            ->and(runInkyTool(MonthlyTrendTool::class, ['months' => 0])[0]['months'])->toHaveCount(2);
+    });
+});
+
+describe('outstanding_aging', function () {
+    it('buckets what is owed by how late it is, one figure per currency', function () {
+        inkyInvoice(['total' => 10000, 'due_at' => '2026-12-20'], $this->northwind);
+        inkyInvoice(['total' => 20000, 'due_at' => '2026-11-24'], $this->northwind); // 10 days late
+        inkyInvoice(['total' => 40000, 'due_at' => '2026-09-01'], $this->lakeside); // 94 days late
+        inkyInvoice(['total' => 90000, 'currency' => 'AED', 'exchange_rate' => 22.5, 'due_at' => '2026-12-01'], $this->lakeside);
+        inkyInvoice(['total' => 99900, 'status' => InvoiceStatus::PAID, 'amount_paid' => 99900, 'due_at' => '2026-01-01'], $this->lakeside);
+
+        [$result, $figures] = runInkyTool(OutstandingAgingTool::class);
+
+        $inr = collect($result['by_currency'])->firstWhere('currency', 'INR');
+        $buckets = collect($inr['buckets'])->pluck('minor', 'label');
+
+        expect($result['open_invoices'])->toBe(4)
+            ->and($inr['total_owed']['minor'])->toBe(70000)
+            ->and($buckets['Not yet due'])->toBe(10000)
+            ->and($buckets['1-30 days overdue'])->toBe(20000)
+            ->and($buckets['Over 90 days overdue'])->toBe(40000)
+            ->and(collect($result['by_currency'])->pluck('currency')->sort()->values()->all())->toBe(['AED', 'INR'])
+            ->and($figures)->toHaveCount(2);
+    });
+
+    it('narrows to one customer, by alias, and names them in the figure only', function () {
+        inkyInvoice(['total' => 10000, 'due_at' => '2026-11-24'], $this->northwind);
+        inkyInvoice(['total' => 70000, 'due_at' => '2026-11-24'], $this->lakeside);
+
+        [$result, $figures] = runInkyTool(OutstandingAgingTool::class, ['customer' => 'Customer 2'], [$this->northwind, $this->lakeside]);
+
+        expect($result['by_currency'][0]['total_owed']['minor'])->toBe(70000)
+            ->and(json_encode($result))->not->toContain('Lakeside')
+            ->and($figures[0]['title'])->toContain('Lakeside Clinic');
+    });
+
+    it('refuses a customer the conversation has not met', function () {
+        [$result, $figures] = runInkyTool(OutstandingAgingTool::class, ['customer' => 'Customer 4'], [$this->northwind]);
+
+        expect($result)->toHaveKey('error')
+            ->and($figures)->toBe([]);
+    });
+
+    it('is empty for an organization nobody owes', function () {
+        [$result, $figures] = runInkyTool(OutstandingAgingTool::class);
+
+        expect($result['open_invoices'])->toBe(0)
+            ->and($result['by_currency'])->toBe([])
+            ->and($figures)->toBe([]);
+    });
+});
+
+describe('find_invoices', function () {
+    beforeEach(function () {
+        $this->late = inkyInvoice(['total' => 30000, 'due_at' => '2026-11-14'], $this->northwind, 'INV-26001');
+        $this->soon = inkyInvoice(['total' => 20000, 'due_at' => '2026-12-08'], $this->lakeside, 'INV-26002');
+        $this->far = inkyInvoice(['total' => 10000, 'due_at' => '2027-02-01'], $this->northwind, 'INV-26003');
+        $this->paid = inkyInvoice(['total' => 50000, 'status' => InvoiceStatus::PAID, 'amount_paid' => 50000], $this->lakeside, 'INV-26004');
+        $this->draft = inkyInvoice(['total' => 60000, 'status' => InvoiceStatus::DRAFT, 'due_at' => '2026-11-01'], $this->northwind, 'INV-26005');
+        $this->void = inkyInvoice(['total' => 70000, 'status' => InvoiceStatus::VOID], $this->northwind, 'INV-26006');
+        $this->estimate = inkyInvoice(['type' => 'estimate', 'status' => InvoiceStatus::SENT, 'total' => 80000], $this->northwind, 'EST-26001');
+    });
+
+    it('lists what is open, soonest due first, with what is owed in all', function () {
+        [$result] = runInkyTool(FindInvoicesTool::class, ['state' => 'open']);
+
+        expect(array_column($result['invoices'], 'number'))->toBe(['INV-26005', 'INV-26001', 'INV-26002', 'INV-26003'])
+            ->and($result['matching'])->toBe(4)
+            ->and($result['owed_on_matching'][0]['minor'])->toBe(120000);
+    });
+
+    it('finds the overdue, the soon due, the paid, drafts and voids on their own', function () {
+        expect(array_column(runInkyTool(FindInvoicesTool::class, ['state' => 'overdue'])[0]['invoices'], 'number'))->toBe(['INV-26005', 'INV-26001'])
+            ->and(array_column(runInkyTool(FindInvoicesTool::class, ['state' => 'due_soon', 'due_within_days' => 7])[0]['invoices'], 'number'))->toBe(['INV-26002'])
+            ->and(array_column(runInkyTool(FindInvoicesTool::class, ['state' => 'paid'])[0]['invoices'], 'number'))->toBe(['INV-26004'])
+            ->and(array_column(runInkyTool(FindInvoicesTool::class, ['state' => 'draft'])[0]['invoices'], 'number'))->toBe(['INV-26005'])
+            ->and(array_column(runInkyTool(FindInvoicesTool::class, ['state' => 'void'])[0]['invoices'], 'number'))->toBe(['INV-26006']);
+    });
+
+    it('leaves out drafts, voids and estimates when asked for anything issued', function () {
+        $numbers = array_column(runInkyTool(FindInvoicesTool::class, ['sort' => 'newest'])[0]['invoices'], 'number');
+
+        expect($numbers)->not->toContain('INV-26005', 'INV-26006', 'EST-26001')
+            ->and($numbers)->toHaveCount(4);
+    });
+
+    it('narrows by customer alias, by number and by issue date, and caps the list', function () {
+        [$byCustomer] = runInkyTool(FindInvoicesTool::class, ['state' => 'open', 'customer' => 'Customer 2'], [$this->northwind, $this->lakeside]);
+        [$byNumber] = runInkyTool(FindInvoicesTool::class, ['number' => '26003']);
+        [$byDate] = runInkyTool(FindInvoicesTool::class, ['issued_from' => '2026-12-02']);
+        [$capped] = runInkyTool(FindInvoicesTool::class, ['state' => 'open', 'limit' => 2]);
+
+        expect(array_column($byCustomer['invoices'], 'number'))->toBe(['INV-26002'])
+            ->and(array_column($byNumber['invoices'], 'number'))->toBe(['INV-26003'])
+            ->and($byDate['matching'])->toBe(0)
+            ->and($capped['showing'])->toBe(2)
+            ->and($capped['matching'])->toBe(4);
+    });
+
+    it('gives the model aliases and the person names, links and real amounts', function () {
+        [$result, $figures] = runInkyTool(FindInvoicesTool::class, ['state' => 'overdue']);
+
+        expect(json_encode($result))->not->toContain('Northwind')->toContain('Customer 1')
+            ->and($figures)->toHaveCount(1)
+            ->and($figures[0]['kind'])->toBe('table')
+            ->and($figures[0]['rows'][1]['cells']['customer'])->toBe('Northwind Traders')
+            ->and($figures[0]['rows'][1]['href'])->toBe('/invoices/'.$this->late->id)
+            ->and($figures[0]['rows'][1]['cells']['balance'])->toBe(['amount' => 30000, 'currency' => 'INR'])
+            ->and($result['invoices'][1]['days_overdue'])->toBe(20);
+    });
+
+    it('never reaches another organization\'s invoices', function () {
+        $other = createOrganizationWithLocation(['currency' => 'INR'], [], createUserWithTeam());
+        $stranger = createCustomerWithLocation(['name' => 'Stranger Ltd'], [], $other);
+        createInvoiceWithItems(['status' => InvoiceStatus::SENT, 'invoice_number' => 'INV-99999', 'currency' => 'INR', 'due_at' => '2026-01-01'], null, $other, $stranger);
+
+        $numbers = array_column(runInkyTool(FindInvoicesTool::class, ['state' => 'open'])[0]['invoices'], 'number');
+
+        expect($numbers)->not->toContain('INV-99999');
+    });
+});
+
+describe('customers_owing', function () {
+    it('ranks customers by what they owe in the home currency, converting at each invoice\'s own rate', function () {
+        inkyInvoice(['total' => 50000], $this->northwind);
+        inkyInvoice(['total' => 4000, 'currency' => 'AED', 'exchange_rate' => 22.5], $this->lakeside); // 90,000 paise-equivalent
+        inkyInvoice(['total' => 1000, 'due_at' => '2026-11-01'], $this->lakeside);
+
+        [$result, $figures] = runInkyTool(CustomersOwingTool::class);
+
+        expect(array_column($result['customers'], 'customer'))->toBe(['Customer 1', 'Customer 2'])
+            ->and($result['customers'][0]['owed']['minor'])->toBe(91000)
+            ->and($result['customers'][0]['open_invoices'])->toBe(2)
+            ->and($result['customers'][0]['overdue_invoices'])->toBe(1)
+            ->and($result['customers'][1]['owed']['minor'])->toBe(50000)
+            ->and($figures[0]['rows'][0]['cells']['customer'])->toBe('Lakeside Clinic')
+            ->and($figures[0]['rows'][0]['href'])->toBe('/customers/'.$this->lakeside->id)
+            ->and(json_encode($result))->not->toContain('Lakeside');
+    });
+
+    it('can count only what is already late', function () {
+        inkyInvoice(['total' => 50000], $this->northwind);
+        inkyInvoice(['total' => 1000, 'due_at' => '2026-11-01'], $this->lakeside);
+
+        [$result] = runInkyTool(CustomersOwingTool::class, ['overdue_only' => true]);
+
+        expect($result['customers'])->toHaveCount(1)
+            ->and($result['customers'][0]['owed']['minor'])->toBe(1000);
+    });
+});
+
+describe('customer_payment_habits', function () {
+    function paidInvoice(Customer $customer, string $number, string $issued, string $due, string $paidOn): void
+    {
+        $invoice = inkyInvoice(['status' => InvoiceStatus::PAID, 'amount_paid' => 10000, 'issued_at' => $issued, 'due_at' => $due], $customer, $number);
+        Payment::create(['invoice_id' => $invoice->id, 'amount' => 10000, 'tds_amount' => 0, 'currency' => 'INR', 'payment_date' => $paidOn, 'payment_method' => 'bank_transfer']);
+    }
+
+    it('reads how late a customer usually pays from what they have settled', function () {
+        paidInvoice($this->northwind, 'INV-1', '2026-08-01', '2026-08-15', '2026-08-25'); // 10 late, 24 to pay
+        paidInvoice($this->northwind, 'INV-2', '2026-09-01', '2026-09-15', '2026-09-27'); // 12 late, 26 to pay
+        paidInvoice($this->northwind, 'INV-3', '2026-10-01', '2026-10-15', '2026-10-14'); // 1 early, 13 to pay
+        inkyInvoice(['total' => 25000, 'due_at' => '2026-11-20'], $this->northwind);
+
+        [$result, $figures] = runInkyTool(CustomerPaymentHabitsTool::class, ['customer' => 'Customer 1'], [$this->northwind]);
+
+        expect($result['settled_invoices'])->toBe(3)
+            ->and($result['average_days_to_pay_after_issue'])->toBe(21)
+            ->and($result['average_days_after_due_date'])->toBe(7)
+            ->and($result['paid_on_or_before_due_date'])->toBe(1)
+            ->and($result['paid_after_due_date'])->toBe(2)
+            ->and($result['longest_delay_days'])->toBe(12)
+            ->and($result['pattern'])->toBe('pays_late')
+            ->and($result['owes_now'][0]['owed']['minor'])->toBe(25000)
+            ->and($result['owes_now'][0]['overdue_invoices'])->toBe(1)
+            ->and($result['last_payment'])->toBe('2026-10-14')
+            ->and(json_encode($result))->not->toContain('Northwind')
+            ->and($figures)->toHaveCount(2)
+            ->and($figures[0]['title'])->toBe('How Northwind Traders pays')
+            ->and($figures[1]['rows'])->toHaveCount(3);
+    });
+
+    it('calls a customer who pays by the due date on time', function () {
+        foreach (range(1, 4) as $n) {
+            paidInvoice($this->lakeside, "INV-{$n}", '2026-0'.($n + 4).'-01', '2026-0'.($n + 4).'-15', '2026-0'.($n + 4).'-12');
+        }
+
+        expect(runInkyTool(CustomerPaymentHabitsTool::class, ['customer' => 'Customer 1'], [$this->lakeside])[0]['pattern'])->toBe('on_time');
+    });
+
+    it('words the note in the singular for a customer with one settled invoice', function () {
+        paidInvoice($this->northwind, 'INV-1', '2026-08-01', '2026-08-15', '2026-08-25');
+
+        [, $figures] = runInkyTool(CustomerPaymentHabitsTool::class, ['customer' => 'Customer 1'], [$this->northwind]);
+
+        expect($figures[0]['note'])->toBe('From their one invoice paid in full.')
+            ->and($figures[0]['note'])->not->toContain('1 invoices');
+    });
+
+    it('says plainly when there is nothing to go on', function () {
+        inkyInvoice(['total' => 25000], $this->northwind);
+
+        [$result, $figures] = runInkyTool(CustomerPaymentHabitsTool::class, ['customer' => 'Customer 1'], [$this->northwind]);
+
+        expect($result['settled_invoices'])->toBe(0)
+            ->and($result['note'])->toContain('no payment history')
+            ->and($figures)->toBe([]);
+    });
+
+    it('needs a customer', function () {
+        expect(runInkyTool(CustomerPaymentHabitsTool::class)[0])->toHaveKey('error');
+    });
+});
+
+it('gives every tool its own name and a label to show while it runs', function () {
+    $run = new InkyRun($this->organization, $this->organization->owner, new Masker($this->organization, new AliasBook), new FigureCollector, Carbon::now());
+
+    $tools = collect([BusinessSnapshotTool::class, CustomersOwingTool::class, FindInvoicesTool::class, OutstandingAgingTool::class, CustomerPaymentHabitsTool::class, MonthlyTrendTool::class])
+        ->map(fn (string $class) => new $class($run));
+
+    expect($tools->map->name()->unique())->toHaveCount(6)
+        ->and($tools->map->label()->filter()->unique())->toHaveCount(6)
+        ->and($tools->every(fn (InkyTool $tool) => $tool->description() !== ''))->toBeTrue();
+});
