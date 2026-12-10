@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.36.2](https://github.com/clarity-tech/invoiceInk/compare/v1.36.1...v1.36.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* a new invoice is due on the day it is issued ([4a893d7](https://github.com/clarity-tech/invoiceInk/commit/4a893d7e09d1f6af87f85af830241b22d7d08372))
+
 ## [1.36.1](https://github.com/clarity-tech/invoiceInk/compare/v1.36.0...v1.36.1) (2026-12-10)
 
 
