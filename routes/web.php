@@ -15,6 +15,7 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceDraftContextController;
 use App\Http\Controllers\InvoiceDraftController;
 use App\Http\Controllers\InvoiceEmailDraftController;
+use App\Http\Controllers\InkyController;
 use App\Http\Controllers\InvoiceEmailStatusController;
 use App\Http\Controllers\LineItemSuggestionController;
 use App\Http\Controllers\NumberingSeriesController;
@@ -188,6 +189,15 @@ Route::middleware([
         Route::delete('/numbering-series/{series}', [NumberingSeriesController::class, 'destroy'])->name('numbering-series.destroy');
         Route::post('/numbering-series/{series}/toggle-active', [NumberingSeriesController::class, 'toggleActive'])->name('numbering-series.toggle-active');
         Route::post('/numbering-series/{series}/set-default', [NumberingSeriesController::class, 'setDefault'])->name('numbering-series.set-default');
+
+        // Inky, the in-app assistant. JSON for the history, and a server-sent
+        // event stream for an answer; it is the same for every page.
+        Route::prefix('inky')->name('inky.')->group(function () {
+            Route::get('/conversations', [InkyController::class, 'index'])->name('conversations.index');
+            Route::get('/conversations/{conversation}', [InkyController::class, 'show'])->name('conversations.show');
+            Route::delete('/conversations/{conversation}', [InkyController::class, 'destroy'])->name('conversations.destroy');
+            Route::post('/messages', [InkyController::class, 'store'])->middleware('throttle:inky')->name('messages.store');
+        });
 
         // Settings Hub
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');

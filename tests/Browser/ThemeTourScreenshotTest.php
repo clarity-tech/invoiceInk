@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\Inky;
 use App\Ai\Agents\InvoiceDrafter;
 use App\Enums\InvoiceStatus;
 use App\Models\Organization;
@@ -7,6 +8,7 @@ use App\Models\User;
 use App\Services\PaymentService;
 use App\ValueObjects\ContactCollection;
 use Carbon\Carbon;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 
 /**
@@ -40,7 +42,7 @@ function tourVisit(string $path, bool $mobile = false)
     return env('THEME_TOUR_SCHEME') === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
 }
 
-function tourShot($page, string $name): void
+function tourShot($page, string $name, bool $fullPage = true): void
 {
     $dir = base_path('tests/Browser/Screenshots/'.tourDir());
     if (! is_dir($dir)) {
@@ -69,7 +71,7 @@ function tourShot($page, string $name): void
         ]).then(() => true)
         JS);
     $page->wait(0.6);
-    $page->screenshot(fullPage: true, filename: tourDir().'/'.$name);
+    $page->screenshot(fullPage: $fullPage, filename: tourDir().'/'.$name);
 
     expect("{$dir}/{$name}.png")->toBeFile();
 }
@@ -431,3 +433,53 @@ it('tours drafting with AI', function () {
     $page->click('Draft with AI')->assertSee('AI fills in the estimate');
     tourShot($page, '59-estimate-draft-dialog');
 });
+
+it('tours Inky, the assistant', function () {
+    $data = seedTourData();
+    config(['ai.providers.anthropic.key' => 'tour-key']);
+    $data['org']->update(['ai_drafting_enabled' => true]);
+    $this->actingAs($data['user']);
+
+    // Four questions, each a lookup and then the words. The faked model answers
+    // in the order it is given, so this list follows the order they are asked in.
+    Inky::fake([
+        new ToolCall('tour-1', 'customers_owing', ['limit' => 5]),
+        "**Customer 1** owes you the most right now. The table above ranks everyone with an open invoice, largest first.\n\n- Start with the ones already past their due date.\n- A reminder usually lands better in the first week.",
+        new ToolCall('tour-2', 'monthly_trend', ['months' => 6]),
+        'Collections have kept up with invoicing over the last six months: the green bars follow the purple ones, a payment or two behind.',
+        new ToolCall('tour-3', 'customer_payment_habits', ['customer' => 'Customer 1']),
+        'Going by the invoices **Customer 1** has settled so far, they tend to pay close to the due date. The table shows the evidence, invoice by invoice.',
+        new ToolCall('tour-4', 'outstanding_aging', []),
+        'Most of what is owed is **not yet due**. The bars show how the rest ages, by days past the due date.',
+    ]);
+
+    // The panel is fixed to the window, so each shot is the window and not the
+    // whole page, which is what a person sees.
+    // The launcher sits in the nav; the panel opens beside the page.
+    $page = tourVisit('/dashboard');
+    $page->click('[aria-label="Ask Inky"]:visible')->assertVisible('[role="dialog"][aria-label="Inky"]');
+    tourShot($page, '65-inky-panel-open', fullPage: false);
+
+    $page->fill('[aria-label="Message Inky"]', 'Who owes me the most right now?')->click('[aria-label="Send"]');
+    $page->assertSee('ranks everyone with an open invoice');
+    tourShot($page, '66-inky-who-owes-you', fullPage: false);
+
+    $page->fill('[aria-label="Message Inky"]', 'How did the last six months go?')->click('[aria-label="Send"]');
+    $page->assertSee('green bars follow the purple ones');
+    tourShot($page, '67-inky-trend-chart', fullPage: false);
+
+    // On an invoice it knows which customer "they" means.
+    $page = tourVisit('/invoices/'.$data['invoices']['paid']->id);
+    $page->click('[aria-label="Ask Inky"]:visible')->assertVisible('[role="dialog"][aria-label="Inky"]');
+    $page->fill('[aria-label="Message Inky"]', 'Does this customer usually pay late?')->click('[aria-label="Send"]');
+    $page->assertSee('tend to pay close to the due date');
+    tourShot($page, '68-inky-on-an-invoice', fullPage: false);
+
+    // On a phone the panel is a sheet above the tab bar.
+    $page = tourVisit('/dashboard', mobile: true);
+    $page->wait(0.5);
+    $page->click('[aria-label="Ask Inky"]:visible')->assertVisible('[role="dialog"][aria-label="Inky"]');
+    $page->fill('[aria-label="Message Inky"]', 'How is what I am owed aging?')->click('[aria-label="Send"]');
+    $page->assertSee('not yet due');
+    tourShot($page, '69-inky-mobile', fullPage: false);
+})->skip(fn () => ! tourEnabled(), 'Set THEME_TOUR=before|after to capture the theme tour.');

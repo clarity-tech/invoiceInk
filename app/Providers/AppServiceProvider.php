@@ -70,6 +70,10 @@ class AppServiceProvider extends ServiceProvider
                 'errors' => ['draft' => [__('messages.email_draft.rate_limited')]],
             ], 422)));
 
+        RateLimiter::for('inky', fn (Request $request) => Limit::perHour(config('services.inky.per_hour'))
+            ->by($request->user()?->id ?: $request->ip())
+            ->response(fn () => response()->json(['message' => __('messages.inky.rate_limited')], 429)));
+
         Event::listen(MessageSending::class, EmbedBrandLogoInEmails::class);
     }
 

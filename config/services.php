@@ -72,6 +72,19 @@ return [
         'per_hour' => (int) env('EMAIL_DRAFT_PER_HOUR', 60),
     ],
 
+    // Inky, the assistant that answers questions about the invoices. The answer
+    // streams to the browser, and each question is a few model calls, so the
+    // per-hour limit is on questions. The model and the reach of a thread are
+    // easy to change here.
+    'inky' => [
+        'model' => env('INKY_MODEL', 'claude-haiku-5-5'),
+        'timeout' => (int) env('INKY_TIMEOUT', 60),
+        'per_hour' => (int) env('INKY_PER_HOUR', 60),
+        'max_message_length' => 2000,
+        // How many earlier messages of a conversation the model is shown.
+        'history_messages' => 12,
+    ],
+
     // Suggesting a line item's SAC/HSN code and tax rate.
     'item_suggestions' => [
         'model' => env('ITEM_SUGGESTION_MODEL', 'claude-haiku-5-5'),
