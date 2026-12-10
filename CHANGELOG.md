@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.38.0](https://github.com/clarity-tech/invoiceInk/compare/v1.37.0...v1.38.0) (2026-12-10)
+
+
+### Features
+
+* **pwa:** show the brand on iOS from the tap, instead of white ([078b972](https://github.com/clarity-tech/invoiceInk/commit/078b972b87038359150a9d3fbc6d00870af190f5))
+
 ## [1.37.0](https://github.com/clarity-tech/invoiceInk/compare/v1.36.2...v1.37.0) (2026-12-10)
 
 
