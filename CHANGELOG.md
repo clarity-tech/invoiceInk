@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.39.0](https://github.com/clarity-tech/invoiceInk/compare/v1.38.0...v1.39.0) (2026-12-10)
+
+
+### Features
+
+* **pwa:** cover a cold server start with a launch screen ([da06026](https://github.com/clarity-tech/invoiceInk/commit/da06026f42b57796300a36494c05d915e8e80e08))
+
 ## [1.38.0](https://github.com/clarity-tech/invoiceInk/compare/v1.37.0...v1.38.0) (2026-12-10)
 
 
