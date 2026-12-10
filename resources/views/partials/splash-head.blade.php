@@ -86,11 +86,12 @@
      * effects travel across the text, not the screen; the side padding gives the
      * italic's overhang room, which the clipped background would otherwise cut off.
      *
-     * An italic old-style serif, for a hand-set, crafted feel against the ink
-     * drop. Only fonts already on the device, so nothing has to download first and
-     * nothing swaps in and moves the centred line: Iowan Old Style is on every
-     * iPhone and Mac, Palatino Linotype on Windows, ui-serif is Apple's New York,
-     * and Android falls back to Noto Serif.
+     * An italic serif, for a hand-set, crafted feel against the ink drop. Only
+     * fonts already on the device, so nothing has to download first and nothing
+     * swaps in and moves the centred line: ui-serif is Apple's New York (every
+     * iPhone and Mac in Safari or the installed app), then Iowan Old Style where
+     * ui-serif is not understood (Chrome on a Mac), Palatino Linotype on Windows,
+     * and Noto Serif on Android.
      */
     #boot-splash .boot-splash-slogan {
         position: absolute;
@@ -100,7 +101,7 @@
         width: max-content;
         margin: 0;
         padding: 0 .4em;
-        font: italic 400 clamp(15px, 4.2vmin, 22px)/1.3 'Iowan Old Style', 'Palatino Linotype', Palatino, ui-serif, Georgia, 'Noto Serif', serif;
+        font: italic 400 clamp(15px, 4.2vmin, 22px)/1.3 ui-serif, 'New York', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Noto Serif', serif;
         letter-spacing: .01em;
         white-space: nowrap;
         color: transparent;
