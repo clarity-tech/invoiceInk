@@ -97,12 +97,27 @@ it('precaches the entry bundle and caches page chunks as they load', function ()
         }
     JS);
 
-    expect($cached['precache'])->not->toBeEmpty()
-        ->and(collect($cached['precache'])->every(fn ($path) => str_starts_with($path, '/build/assets/')))->toBeTrue()
-        ->and(collect($cached['precache'])->contains(fn ($path) => str_ends_with($path, '.js')))->toBeTrue()
-        ->and(collect($cached['precache'])->contains(fn ($path) => str_ends_with($path, '.css')))->toBeTrue()
+    // The entry bundle, plus the launch screen page (see sw.ts); nothing else.
+    $assets = collect($cached['precache'])->reject(fn ($path) => $path === '/launch');
+
+    expect($cached['precache'])->toContain('/launch')
+        ->and($assets)->not->toBeEmpty()
+        ->and($assets->every(fn ($path) => str_starts_with($path, '/build/assets/')))->toBeTrue()
+        ->and($assets->contains(fn ($path) => str_ends_with($path, '.js')))->toBeTrue()
+        ->and($assets->contains(fn ($path) => str_ends_with($path, '.css')))->toBeTrue()
         ->and($cached['chunk'])->toStartWith('/build/assets/')
         ->and($cached['runtime'])->toContain($cached['chunk']);
+});
+
+it('opens the app from the launch screen as soon as the server answers', function () {
+    // /launch is what the worker shows while a cold server starts. Here the
+    // server is already up, so it asks /up, is answered, and goes to the start
+    // page, which sends a signed-out visitor to the sign-in page.
+    $page = $this->visit('/launch');
+
+    $page->wait(2)
+        ->assertPathIs('/login')
+        ->assertNoJavascriptErrors();
 });
 
 it('links a manifest that describes an installable app', function () {
