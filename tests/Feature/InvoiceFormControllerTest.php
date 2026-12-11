@@ -662,6 +662,60 @@ test('update validates required fields', function () {
         ]);
 });
 
+/**
+ * The form posts the document's own type with every save. A different one can
+ * only come from a request built by hand, and used to be saved as posted: an
+ * estimate became an invoice without a number from the series, and with no
+ * estimate left behind. Converting goes through the converter instead.
+ */
+test('update refuses to change a document\'s type', function (string $from, string $to, string $message) {
+    $document = createInvoiceWithItems(['type' => $from, 'status' => 'sent', 'notes' => 'Original notes'], null, $this->organization, $this->customer);
+
+    $this->put(route('invoices.update', $document->id), [
+        'type' => $to,
+        'customer_id' => $this->customer->id,
+        'organization_location_id' => $this->organization->primaryLocation->id,
+        'customer_location_id' => $this->customer->primaryLocation->id,
+        'customer_shipping_location_id' => $this->customer->primaryLocation->id,
+        'status' => 'sent',
+        'issued_at' => now()->format('Y-m-d'),
+        'due_at' => now()->addDays(15)->format('Y-m-d'),
+        'notes' => 'Changed notes',
+        'items' => [
+            ['description' => 'Website maintenance', 'quantity' => 1, 'unit_price' => 100000, 'tax_rate' => 0],
+        ],
+    ])->assertSessionHasErrors(['type' => $message]);
+
+    expect($document->fresh())
+        ->type->toBe($from)
+        ->notes->toBe('Original notes');
+})->with([
+    'estimate into invoice' => ['estimate', 'invoice', "An estimate can't be changed into an invoice. Use Convert to invoice, which creates a new invoice from it."],
+    'invoice into estimate' => ['invoice', 'estimate', "An invoice can't be changed into an estimate."],
+]);
+
+test('update saves an estimate that keeps its type', function () {
+    $estimate = createInvoiceWithItems(['type' => 'estimate', 'status' => 'draft'], null, $this->organization, $this->customer);
+
+    $this->put(route('invoices.update', $estimate->id), [
+        'type' => 'estimate',
+        'customer_id' => $this->customer->id,
+        'organization_location_id' => $this->organization->primaryLocation->id,
+        'customer_location_id' => $this->customer->primaryLocation->id,
+        'customer_shipping_location_id' => $this->customer->primaryLocation->id,
+        'status' => 'sent',
+        'issued_at' => now()->format('Y-m-d'),
+        'due_at' => now()->addDays(15)->format('Y-m-d'),
+        'items' => [
+            ['description' => 'Scoping workshop', 'quantity' => 1, 'unit_price' => 50000, 'tax_rate' => 0],
+        ],
+    ])->assertSessionHasNoErrors();
+
+    expect($estimate->fresh())
+        ->type->toBe('estimate')
+        ->status->toBe(InvoiceStatus::SENT);
+});
+
 test('send email works', function () {
     Mail::fake();
 
