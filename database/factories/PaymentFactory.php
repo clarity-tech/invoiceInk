@@ -34,6 +34,15 @@ class PaymentFactory extends Factory
         ]);
     }
 
+    /**
+     * What the bank credited for it, in the organization's currency and in
+     * minor units. Only a payment on an invoice in another currency has one.
+     */
+    public function received(int $amountInOrganizationCurrency): static
+    {
+        return $this->state(fn () => ['received_amount' => $amountInOrganizationCurrency]);
+    }
+
     public function fullPayment(Invoice $invoice): static
     {
         return $this->state(fn () => [
