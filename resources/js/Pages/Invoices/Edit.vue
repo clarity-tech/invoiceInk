@@ -6,6 +6,8 @@ import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import DocumentOpenActions from '@/Components/Invoice/DocumentOpenActions.vue';
 import InvoiceForm from '@/Components/Invoice/InvoiceForm.vue';
 import PaymentModal from '@/Components/Invoice/PaymentModal.vue';
+import PaymentReceivedNote from '@/Components/Invoice/PaymentReceivedNote.vue';
+import PaymentsReceivedSummary from '@/Components/Invoice/PaymentsReceivedSummary.vue';
 import RemindAction from '@/Components/Invoice/RemindAction.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import {
@@ -371,6 +373,10 @@ function deletePayment() {
                                             :amount="payment.amount"
                                             :currency="invoice.currency"
                                         />
+                                        <PaymentReceivedNote
+                                            :invoice="invoice"
+                                            :payment="payment"
+                                        />
                                         <div
                                             v-if="payment.tds_amount > 0"
                                             class="text-xs font-normal text-muted-foreground"
@@ -412,6 +418,8 @@ function deletePayment() {
                         >
                             No payments recorded yet.
                         </p>
+
+                        <PaymentsReceivedSummary :invoice="invoice" />
                     </CardContent>
                 </Card>
             </div>

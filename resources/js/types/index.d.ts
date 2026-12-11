@@ -313,6 +313,12 @@ export interface Payment {
     /** TDS the customer withheld; settles the invoice alongside `amount`. */
     tds_amount: number;
     tds_section: string | null;
+    /**
+     * What the bank credited for `amount`, in the ORGANIZATION's currency and
+     * minor units, on an invoice in another currency. Null: not recorded, and
+     * the payment is valued at the invoice's rate. Never covers TDS.
+     */
+    received_amount?: number | null;
     currency: Currency;
     payment_date: string;
     payment_method: string | null;

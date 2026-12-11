@@ -26,7 +26,10 @@ vi.mock('@inertiajs/vue3', () => ({
     },
 }));
 
-vi.mock('@/composables/useFormatMoney', () => ({
+vi.mock('@/composables/useFormatMoney', async (importOriginal) => ({
+    // The received-amount field also formats bare figures and symbols, which
+    // are not what this file stubs.
+    ...(await importOriginal<typeof import('@/composables/useFormatMoney')>()),
     formatMoney: (amount: number, currency: string) => {
         const val = (amount / 100).toFixed(2);
         const symbols: Record<string, string> = {
@@ -284,5 +287,75 @@ describe('PaymentModal', () => {
         await presets[1].trigger('click');
         expect(formState.tds_amount).toBe(150000);
         expect(formState.amount).toBe(0);
+    });
+    describe("the amount received in the organization's currency", () => {
+        // USD 8,000.00 outstanding on an invoice raised at 82.50 by a seller
+        // whose own currency is INR.
+        const usdInvoice = makeInvoice({
+            currency: 'USD',
+            exchange_rate: '82.500000' as unknown as number,
+            total: 800000,
+            amount_paid: 0,
+            organization: makeOrganization({ currency: 'INR' }),
+        });
+
+        async function openOn(invoice: typeof usdInvoice) {
+            const wrapper = mount(PaymentModal, {
+                props: { show: false, invoice },
+            });
+            await wrapper.setProps({ show: true });
+
+            return wrapper;
+        }
+
+        it('is offered, beside the amount, only for an invoice in another currency', async () => {
+            const foreign = await openOn(usdInvoice);
+            const home = await openOn(defaultInvoice);
+
+            expect(foreign.find('#payment-received-amount').exists()).toBe(
+                true,
+            );
+            expect(foreign.text()).toContain('Received in INR');
+            expect(home.find('#payment-received-amount').exists()).toBe(false);
+            expect(home.text()).not.toContain('Received in');
+        });
+
+        it('starts blank, and a blank field is sent as null', async () => {
+            const wrapper = await openOn(usdInvoice);
+
+            expect(formState.received_amount).toBeNull();
+
+            await wrapper.find('form').trigger('submit');
+
+            expect(mockPost).toHaveBeenCalledOnce();
+            expect(formState.received_amount).toBeNull();
+        });
+
+        it('sends what was typed in minor units', async () => {
+            const wrapper = await openOn(usdInvoice);
+
+            await wrapper.find('#payment-received-amount').setValue('664400');
+
+            expect(formState.amount).toBe(800000);
+            expect(formState.received_amount).toBe(66440000);
+        });
+
+        it("is sent as null for an invoice in the organization's own currency", async () => {
+            const wrapper = await openOn(defaultInvoice);
+
+            await wrapper.find('form').trigger('submit');
+
+            expect(formState.received_amount).toBeNull();
+        });
+
+        it('is cleared when the dialog is opened again', async () => {
+            const wrapper = await openOn(usdInvoice);
+            await wrapper.find('#payment-received-amount').setValue('664400');
+
+            await wrapper.setProps({ show: false });
+            await wrapper.setProps({ show: true });
+
+            expect(formState.received_amount).toBeNull();
+        });
     });
 });
