@@ -14,6 +14,7 @@ import { computed, onBeforeUnmount, ref, type Component } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import DocumentOpenActions from '@/Components/Invoice/DocumentOpenActions.vue';
+import PaymentActivity from '@/Components/Invoice/PaymentActivity.vue';
 import PaymentModal from '@/Components/Invoice/PaymentModal.vue';
 import RemindAction from '@/Components/Invoice/RemindAction.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
@@ -50,6 +51,8 @@ import type {
     Invoice,
     InvoiceAttachment,
     Location,
+    Payment,
+    PaymentActivityEntry,
     ShareLink,
     TdsPreset,
 } from '@/types';
@@ -77,6 +80,8 @@ const props = defineProps<{
      * a void invoice. Invoice::acceptsPayments() is the rule.
      */
     acceptsPayments: boolean;
+    /** The latest changes to this invoice's payments, newest first. */
+    paymentActivity: PaymentActivityEntry[];
 }>();
 
 const { can } = usePermissions();
@@ -84,7 +89,7 @@ const { can } = usePermissions();
 /**
  * Viewing a document needs only `read`, so a read-only member reaches this page
  * and must not be offered actions the server will refuse. Edit, Send, Convert
- * and recording a payment all authorize `update`; deleting a payment
+ * recording and editing a payment all authorize `update`; deleting a payment
  * authorizes `delete`. The PDF needs only `read`, so it is never gated here.
  */
 const canUpdate = computed(() => can('update'));
@@ -284,6 +289,22 @@ const taxBreakdown = computed(() =>
 );
 
 const showPaymentModal = ref(false);
+/** The payment the dialog edits; null when it records a new one. */
+const editingPayment = ref<Payment | null>(null);
+
+function recordPayment() {
+    editingPayment.value = null;
+    showPaymentModal.value = true;
+}
+
+/**
+ * Not gated on acceptsPayments: a paid or void invoice takes no new payment,
+ * but a mistake in one it already has still needs correcting.
+ */
+function editPayment(payment: Payment) {
+    editingPayment.value = payment;
+    showPaymentModal.value = true;
+}
 
 const canRemind = computed(
     () => canUpdate.value && (props.invoice.can_remind ?? false),
@@ -492,7 +513,7 @@ function deletePayment() {
                         v-if="canRecordPayment"
                         variant="secondary"
                         size="sm"
-                        @click="showPaymentModal = true"
+                        @click="recordPayment"
                     >
                         <Plus />
                         Record payment
@@ -1229,6 +1250,14 @@ function deletePayment() {
                                 </TableCell>
                                 <TableCell class="text-right">
                                     <Button
+                                        v-if="canUpdate"
+                                        variant="ghost"
+                                        size="sm"
+                                        @click="editPayment(payment)"
+                                    >
+                                        Edit
+                                    </Button>
+                                    <Button
                                         v-if="canDelete"
                                         variant="ghost"
                                         size="sm"
@@ -1245,6 +1274,8 @@ function deletePayment() {
                     </Table>
                 </CardContent>
             </Card>
+
+            <PaymentActivity v-if="!isEstimate" :entries="paymentActivity" />
 
             <!--
                 Below everything, because it is the one control on the page
@@ -1285,6 +1316,7 @@ function deletePayment() {
             :invoice="invoice"
             :tds-applies="placeOfSupplyApplies && !invoice.tds_amount"
             :tds-presets="tdsPresets"
+            :payment="editingPayment"
             @close="showPaymentModal = false"
         />
 

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeInvoice, makeOrganization, makePayment } from '../../helpers';
 
 const mockPost = vi.fn();
+const mockPut = vi.fn();
 const mockClearErrors = vi.fn();
 let formState: Record<string, unknown> = {};
 
@@ -12,6 +13,7 @@ vi.mock('@inertiajs/vue3', () => ({
         return new Proxy(formState, {
             get(target, prop) {
                 if (prop === 'post') return mockPost;
+                if (prop === 'put') return mockPut;
                 if (prop === 'clearErrors') return mockClearErrors;
                 if (prop === 'reset') return vi.fn();
                 if (prop === 'errors') return {};
@@ -284,5 +286,196 @@ describe('PaymentModal', () => {
         await presets[1].trigger('click');
         expect(formState.tds_amount).toBe(150000);
         expect(formState.amount).toBe(0);
+    });
+
+    describe('editing a recorded payment', () => {
+        // 1,00,000.00 total with 30,000.00 paid: 28,000.00 cash and 2,000.00
+        // TDS on the payment being edited, 10,000.00 on an earlier one.
+        const earlier = makePayment({
+            id: 7,
+            amount: 1000000,
+            payment_date: '2026-03-01',
+        });
+        const recorded = makePayment({
+            id: 9,
+            invoice_id: 42,
+            amount: 2800000,
+            tds_amount: 200000,
+            tds_section: '194C',
+            payment_date: '2026-03-15T00:00:00.000000Z',
+            payment_method: 'upi',
+            reference: 'TXN-9',
+            notes: 'Second instalment',
+        });
+        const invoice = makeInvoice({
+            id: 42,
+            subtotal: 10000000,
+            total: 10000000,
+            amount_paid: 4000000,
+            currency: 'INR',
+            payments: [earlier, recorded],
+        });
+
+        function mountEditing(props = {}) {
+            return mount(PaymentModal, {
+                props: {
+                    show: false,
+                    invoice,
+                    payment: recorded,
+                    tdsApplies: true,
+                    ...props,
+                },
+            });
+        }
+
+        it('says it is editing', async () => {
+            const wrapper = mountEditing();
+            await wrapper.setProps({ show: true });
+
+            expect(wrapper.find('h2').text()).toBe('Edit Payment');
+            expect(wrapper.find('button[type="submit"]').text()).toBe(
+                'Save changes',
+            );
+            expect(wrapper.text()).not.toContain('Record Payment');
+        });
+
+        it('opens on the stored figures, not on the balance due', async () => {
+            const wrapper = mountEditing();
+            await wrapper.setProps({ show: true });
+
+            expect(formState.amount).toBe(2800000);
+            expect(formState.tds_amount).toBe(200000);
+            expect(formState.tds_section).toBe('194C');
+            expect(formState.payment_date).toBe('2026-03-15');
+            expect(formState.payment_method).toBe('upi');
+            expect(formState.reference).toBe('TXN-9');
+            expect(formState.notes).toBe('Second instalment');
+            expect(
+                (
+                    wrapper.find('input[type="number"]')
+                        .element as HTMLInputElement
+                ).value,
+            ).toBe('28000');
+            expect(
+                (wrapper.find('input[type="date"]').element as HTMLInputElement)
+                    .value,
+            ).toBe('2026-03-15');
+        });
+
+        it('shows nulls as empty fields', async () => {
+            const wrapper = mountEditing({
+                payment: makePayment({
+                    id: 9,
+                    payment_method: null,
+                    reference: null,
+                    notes: null,
+                    tds_section: null,
+                }),
+            });
+            await wrapper.setProps({ show: true });
+
+            expect(formState.payment_method).toBe('');
+            expect(formState.reference).toBe('');
+            expect(formState.notes).toBe('');
+            expect(formState.tds_section).toBe('');
+        });
+
+        it('weighs the payment against what the others leave, not what it has already settled', async () => {
+            const wrapper = mountEditing();
+            await wrapper.setProps({ show: true });
+            const text = wrapper.text();
+
+            // 1,00,000.00 total, 10,000.00 on the other payment.
+            expect(text).toContain('Paid on other payments');
+            expect(text).toContain('₹10000.00');
+            expect(text).toContain('₹90000.00');
+            expect(text).toContain('Settles ₹30000.00 of the ₹90000.00 due.');
+        });
+
+        it('keeps the amount when TDS is changed', async () => {
+            const wrapper = mountEditing();
+            await wrapper.setProps({ show: true });
+
+            await wrapper.find('#payment-tds-amount').setValue('1000');
+
+            expect(formState.tds_amount).toBe(100000);
+            expect(formState.amount).toBe(2800000);
+        });
+
+        it("leaves this payment's own TDS out of what a preset subtracts", async () => {
+            const wrapper = mountEditing({
+                tdsPresets: [{ section: '194C', label: 'Contract', rate: 200 }],
+            });
+            await wrapper.setProps({ show: true });
+
+            await wrapper
+                .findAll('button[type="button"]')
+                .filter((b) => b.text().includes('194C'))[0]
+                .trigger('click');
+
+            // 2% of the 1,00,000.00 subtotal; the earlier payment withheld none.
+            expect(formState.tds_amount).toBe(200000);
+            expect(formState.tds_section).toBe('194C');
+            expect(formState.amount).toBe(2800000);
+        });
+
+        it('offers the TDS field on a payment that has TDS, even where it would not be offered', async () => {
+            const wrapper = mountEditing({ tdsApplies: false });
+            await wrapper.setProps({ show: true });
+            expect(wrapper.find('#payment-tds-amount').exists()).toBe(true);
+
+            const without = mountEditing({
+                tdsApplies: false,
+                payment: makePayment({ id: 9, tds_amount: 0 }),
+            });
+            await without.setProps({ show: true });
+            expect(without.find('#payment-tds-amount').exists()).toBe(false);
+        });
+
+        it('saves with PUT to the payment, never POST', async () => {
+            const wrapper = mountEditing();
+            await wrapper.setProps({ show: true });
+
+            await wrapper.find('form').trigger('submit');
+
+            expect(mockPut).toHaveBeenCalledWith(
+                '/invoices/42/payments/9',
+                expect.objectContaining({ preserveScroll: true }),
+            );
+            expect(mockPost).not.toHaveBeenCalled();
+        });
+
+        it('closes once saved', async () => {
+            const wrapper = mountEditing();
+            await wrapper.setProps({ show: true });
+            await wrapper.find('form').trigger('submit');
+
+            const options = mockPut.mock.calls[0][1] as {
+                onSuccess: () => void;
+            };
+            options.onSuccess();
+
+            expect(wrapper.emitted('close')).toHaveLength(1);
+        });
+
+        it('goes back to recording when the payment is cleared', async () => {
+            const wrapper = mountEditing();
+            await wrapper.setProps({ show: true });
+            await wrapper.setProps({ show: false });
+            await wrapper.setProps({ payment: null });
+            await wrapper.setProps({ show: true });
+
+            expect(wrapper.find('h2').text()).toBe('Record Payment');
+            // The 60,000.00 balance, not the stored 28,000.00.
+            expect(formState.amount).toBe(6000000);
+            expect(formState.tds_amount).toBe(0);
+            expect(formState.reference).toBe('');
+
+            await wrapper.find('form').trigger('submit');
+            expect(mockPost).toHaveBeenCalledWith(
+                '/invoices/42/payments',
+                expect.any(Object),
+            );
+        });
     });
 });

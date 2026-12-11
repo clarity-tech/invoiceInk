@@ -318,4 +318,112 @@ describe('PaymentService', function () {
 
         expect($this->invoice->fresh()->status)->toBe(InvoiceStatus::SENT);
     });
+    it('edits a payment and brings the invoice back in step', function () {
+        $service = new PaymentService;
+        $payment = $service->recordPayment($this->invoice, [
+            'amount' => 100000,
+            'payment_date' => '2026-03-17',
+        ]);
+        expect($this->invoice->fresh()->status)->toBe(InvoiceStatus::PAID);
+
+        $edited = $service->updatePayment($payment, [
+            'amount' => 25000,
+            'payment_date' => '2026-03-18',
+            'reference' => 'TXN-9',
+        ]);
+
+        expect($edited->amount)->toBe(25000)
+            ->and($edited->payment_date->toDateString())->toBe('2026-03-18')
+            ->and($edited->reference)->toBe('TXN-9')
+            ->and($this->invoice->fresh())
+            ->amount_paid->toBe(25000)
+            ->status->toBe(InvoiceStatus::PARTIALLY_PAID);
+    });
+
+    it('keeps empty text as null and a TDS section only with TDS when editing', function () {
+        $service = new PaymentService;
+        $payment = $service->recordPayment($this->invoice, [
+            'amount' => 50000,
+            'payment_date' => '2026-03-17',
+            'payment_method' => 'cash',
+            'reference' => 'TXN-1',
+            'notes' => 'Receipt 12',
+        ]);
+
+        $edited = $service->updatePayment($payment, [
+            'amount' => 50000,
+            'tds_amount' => 0,
+            'tds_section' => '194C',
+            'payment_date' => '2026-03-17',
+            'payment_method' => '',
+            'reference' => '',
+            'notes' => null,
+        ]);
+
+        expect($edited)
+            ->payment_method->toBeNull()
+            ->reference->toBeNull()
+            ->notes->toBeNull()
+            ->tds_section->toBeNull();
+    });
+
+    it('leaves the stored payment alone when an edit changes nothing', function () {
+        $service = new PaymentService;
+        $payment = $service->recordPayment($this->invoice, [
+            'amount' => 50000,
+            'payment_date' => '2026-03-17',
+        ]);
+        $before = $payment->fresh()->getAttributes();
+
+        $this->travel(1)->day();
+        $service->updatePayment($payment, ['amount' => 50000, 'payment_date' => '2026-03-17']);
+
+        expect($payment->fresh()->getAttributes())->toBe($before);
+    });
+
+    it('rejects an edit that leaves nothing settled', function () {
+        $service = new PaymentService;
+        $payment = $service->recordPayment($this->invoice, [
+            'amount' => 50000,
+            'payment_date' => '2026-03-17',
+        ]);
+
+        expect(fn () => $service->updatePayment($payment, [
+            'amount' => 0,
+            'payment_date' => '2026-03-17',
+        ]))->toThrow(InvalidArgumentException::class, 'greater than zero');
+
+        expect($payment->fresh()->amount)->toBe(50000);
+    });
+
+    it('edits a payment on a void invoice and keeps it void', function () {
+        $service = new PaymentService;
+        $payment = $service->recordPayment($this->invoice, [
+            'amount' => 50000,
+            'payment_date' => '2026-03-17',
+        ]);
+        $this->invoice->fresh()->update(['status' => InvoiceStatus::VOID]);
+
+        $service->updatePayment($payment, ['amount' => 60000, 'payment_date' => '2026-03-17']);
+
+        expect($this->invoice->fresh())
+            ->status->toBe(InvoiceStatus::VOID)
+            ->amount_paid->toBe(60000);
+    });
+
+    it('refuses to edit a payment on an estimate', function () {
+        $estimate = createInvoiceWithItems(['type' => 'estimate', 'status' => InvoiceStatus::SENT]);
+        $payment = $estimate->payments()->create([
+            'amount' => 10000,
+            'currency' => $estimate->currency,
+            'payment_date' => '2026-03-17',
+        ]);
+
+        expect(fn () => (new PaymentService)->updatePayment($payment, [
+            'amount' => 20000,
+            'payment_date' => '2026-03-17',
+        ]))->toThrow(InvalidArgumentException::class, 'estimates');
+
+        expect($payment->fresh()->amount)->toBe(10000);
+    });
 });

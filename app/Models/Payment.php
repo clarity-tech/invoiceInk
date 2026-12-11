@@ -34,9 +34,42 @@ class Payment extends Model
         ];
     }
 
+    /**
+     * The fields the audit trail follows, in the order it reports them. The
+     * invoice and the currency are left out: neither can be edited.
+     */
+    public const AUDITED = [
+        'amount',
+        'tds_amount',
+        'tds_section',
+        'payment_date',
+        'payment_method',
+        'reference',
+        'notes',
+    ];
+
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    /**
+     * The audited fields as plain values: whole numbers and a `Y-m-d` date, so
+     * two snapshots compare with `===` and read the same from JSON.
+     *
+     * @return array{amount: int, tds_amount: int, tds_section: ?string, payment_date: string, payment_method: ?string, reference: ?string, notes: ?string}
+     */
+    public function auditSnapshot(): array
+    {
+        return [
+            'amount' => (int) $this->amount,
+            'tds_amount' => (int) $this->tds_amount,
+            'tds_section' => $this->tds_section,
+            'payment_date' => $this->payment_date->toDateString(),
+            'payment_method' => $this->payment_method,
+            'reference' => $this->reference,
+            'notes' => $this->notes,
+        ];
     }
 
     /**

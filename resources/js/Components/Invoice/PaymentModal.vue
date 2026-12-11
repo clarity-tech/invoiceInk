@@ -2,7 +2,7 @@
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import { formatMoney } from '@/composables/useFormatMoney';
-import type { Invoice, TdsPreset } from '@/types';
+import type { Invoice, Payment, TdsPreset } from '@/types';
 
 const props = defineProps<{
     show: boolean;
@@ -10,18 +10,41 @@ const props = defineProps<{
     /** Offer the TDS field: an Indian customer, and no TDS on the invoice itself. */
     tdsApplies?: boolean;
     tdsPresets?: TdsPreset[];
+    /** Set to edit this payment; left out, the dialog records a new one. */
+    payment?: Payment | null;
 }>();
 
 const emit = defineEmits<{
     close: [];
 }>();
 
-const balanceDue = computed(() => {
-    const total = props.invoice.total ?? 0;
-    const paid = props.invoice.amount_paid ?? 0;
+const editing = computed(() => !!props.payment);
 
-    return Math.max(0, total - paid);
+/**
+ * The TDS field is also offered on a payment that already carries TDS, so it
+ * can be corrected, and so the server's refusal has somewhere to show.
+ */
+const showTds = computed(
+    () => props.tdsApplies || (props.payment?.tds_amount ?? 0) > 0,
+);
+
+/**
+ * What the payments before this one, if any, have settled. Editing leaves the
+ * payment's own share out, so the balance reads as what the invoice would owe
+ * if it were removed: the figure its new amount is weighed against, instead of
+ * a balance it has already reduced.
+ */
+const paid = computed(() => {
+    const settledByThis = props.payment
+        ? props.payment.amount + (props.payment.tds_amount ?? 0)
+        : 0;
+
+    return Math.max(0, (props.invoice.amount_paid ?? 0) - settledByThis);
 });
+
+const balanceDue = computed(() =>
+    Math.max(0, (props.invoice.total ?? 0) - paid.value),
+);
 
 const sellsInIndia = computed(
     () => props.invoice.organization?.country_code === 'IN',
@@ -75,10 +98,9 @@ function onTdsInput(event: Event) {
 }
 
 const tdsAlreadyWithheld = computed(() =>
-    (props.invoice.payments ?? []).reduce(
-        (sum, payment) => sum + (payment.tds_amount ?? 0),
-        0,
-    ),
+    (props.invoice.payments ?? [])
+        .filter((payment) => payment.id !== props.payment?.id)
+        .reduce((sum, payment) => sum + (payment.tds_amount ?? 0), 0),
 );
 
 /**
@@ -109,10 +131,27 @@ function isPresetApplied(preset: TdsPreset): boolean {
     );
 }
 
+/** Open on a recorded payment: its own figures, not the balance. */
+function loadPayment(payment: Payment) {
+    form.amount = payment.amount;
+    form.tds_amount = payment.tds_amount ?? 0;
+    form.tds_section = payment.tds_section ?? '';
+    // The stored amount is not a prefilled balance, so TDS must not take it down.
+    amountEdited.value = true;
+    // Serialised as a full timestamp; the date input wants the day.
+    form.payment_date = payment.payment_date.slice(0, 10);
+    form.payment_method = payment.payment_method ?? '';
+    form.reference = payment.reference ?? '';
+    form.notes = payment.notes ?? '';
+    form.clearErrors();
+}
+
 watch(
     () => props.show,
     (isOpen) => {
-        if (isOpen) {
+        if (isOpen && props.payment) {
+            loadPayment(props.payment);
+        } else if (isOpen) {
             form.amount = balanceDue.value;
             form.tds_amount = 0;
             form.tds_section = '';
@@ -127,10 +166,21 @@ watch(
 );
 
 function submit() {
-    form.post(`/invoices/${props.invoice.id}/payments`, {
+    const options = {
         preserveScroll: true,
         onSuccess: () => emit('close'),
-    });
+    };
+
+    if (props.payment) {
+        form.put(
+            `/invoices/${props.invoice.id}/payments/${props.payment.id}`,
+            options,
+        );
+
+        return;
+    }
+
+    form.post(`/invoices/${props.invoice.id}/payments`, options);
 }
 
 function fmt(amount: number): string {
@@ -155,7 +205,7 @@ function fmt(amount: number): string {
             >
                 <div>
                     <h2 class="text-lg font-semibold text-foreground">
-                        Record Payment
+                        {{ editing ? 'Edit Payment' : 'Record Payment' }}
                     </h2>
                     <p class="text-sm text-muted-foreground">
                         {{ invoice.invoice_number }}
@@ -198,9 +248,11 @@ function fmt(amount: number): string {
                     }}</span>
                 </div>
                 <div class="flex justify-between text-sm">
-                    <span class="text-muted-foreground">Paid</span>
+                    <span class="text-muted-foreground">{{
+                        editing ? 'Paid on other payments' : 'Paid'
+                    }}</span>
                     <span class="font-medium text-success">{{
-                        fmt(invoice.amount_paid ?? 0)
+                        fmt(paid)
                     }}</span>
                 </div>
                 <div
@@ -243,7 +295,7 @@ function fmt(amount: number): string {
                 </div>
 
                 <!-- TDS withheld by the customer -->
-                <div v-if="tdsApplies" class="mb-4">
+                <div v-if="showTds" class="mb-4">
                     <label
                         for="payment-tds-amount"
                         class="mb-1 block text-sm font-medium text-soft-foreground"
@@ -399,7 +451,13 @@ function fmt(amount: number): string {
                         class="flex-1 rounded-md bg-success px-4 py-2 text-sm font-medium text-success-foreground hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {{
-                            form.processing ? 'Recording...' : 'Record Payment'
+                            editing
+                                ? form.processing
+                                    ? 'Saving...'
+                                    : 'Save changes'
+                                : form.processing
+                                  ? 'Recording...'
+                                  : 'Record Payment'
                         }}
                     </button>
                 </div>

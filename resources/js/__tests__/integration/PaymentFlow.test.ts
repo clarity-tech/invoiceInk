@@ -160,11 +160,12 @@ function mountEdit(invoiceOverrides = {}, propsOverride = {}) {
                 },
                 PaymentModal: {
                     template: `<div v-if="show" data-testid="payment-modal">
-                        <span data-testid="modal-title">Record Payment</span>
+                        <span data-testid="modal-title">{{ payment ? 'Edit Payment' : 'Record Payment' }}</span>
+                        <span data-testid="modal-payment">{{ payment?.id ?? 'none' }}</span>
                         <form data-testid="payment-form" @submit.prevent="$emit('close')"><button type="submit">Record Payment</button></form>
                         <button data-testid="modal-close" @click="$emit('close')">Close</button>
                     </div>`,
-                    props: ['show', 'invoice'],
+                    props: ['show', 'invoice', 'payment'],
                     emits: ['close'],
                 },
             },
@@ -277,5 +278,65 @@ describe('PaymentFlow', () => {
         });
         expect(wrapper.text()).toContain('PAY-A');
         expect(wrapper.text()).toContain('PAY-B');
+    });
+
+    it('renders an edit button for each payment', () => {
+        const wrapper = mountEdit({
+            payments: [
+                makePayment({ id: 1, reference: 'PAY-A' }),
+                makePayment({ id: 2, reference: 'PAY-B' }),
+            ],
+        });
+        const editBtns = wrapper
+            .findAll('button')
+            .filter((b) => b.text() === 'Edit');
+        expect(editBtns).toHaveLength(2);
+    });
+
+    it('opens the payment modal on the payment whose Edit was clicked', async () => {
+        const wrapper = mountEdit({
+            payments: [
+                makePayment({ id: 1, reference: 'PAY-A' }),
+                makePayment({ id: 2, reference: 'PAY-B' }),
+            ],
+        });
+        const editBtns = wrapper
+            .findAll('button')
+            .filter((b) => b.text() === 'Edit');
+        await editBtns[1].trigger('click');
+
+        expect(wrapper.find('[data-testid="modal-title"]').text()).toBe(
+            'Edit Payment',
+        );
+        expect(wrapper.find('[data-testid="modal-payment"]').text()).toBe('2');
+    });
+
+    it('records a new payment, not an edit, after an edit was closed', async () => {
+        const wrapper = mountEdit();
+        await wrapper
+            .findAll('button')
+            .find((b) => b.text() === 'Edit')!
+            .trigger('click');
+        await wrapper.find('[data-testid="modal-close"]').trigger('click');
+
+        await wrapper
+            .findAll('button')
+            .find((b) => b.text() === 'Record Payment')!
+            .trigger('click');
+
+        expect(wrapper.find('[data-testid="modal-title"]').text()).toBe(
+            'Record Payment',
+        );
+        expect(wrapper.find('[data-testid="modal-payment"]').text()).toBe(
+            'none',
+        );
+    });
+
+    it('still offers Edit on a paid invoice, which takes no new payment', () => {
+        const wrapper = mountEdit({ total: 10000000, amount_paid: 10000000 });
+        const labels = wrapper.findAll('button').map((b) => b.text());
+
+        expect(labels).not.toContain('Record Payment');
+        expect(labels).toContain('Edit');
     });
 });
