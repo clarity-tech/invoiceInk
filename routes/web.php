@@ -21,6 +21,7 @@ use App\Http\Controllers\NumberingSeriesController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationSetupController;
 use App\Http\Controllers\OtherBrowserSessionsController;
+use App\Http\Controllers\PaymentSuggestionController;
 use App\Http\Controllers\PrivacyPolicyController;
 use App\Http\Controllers\PublicViewController;
 use App\Http\Controllers\SeoController;
@@ -177,6 +178,7 @@ Route::middleware([
         Route::post('/invoices/{invoice}/send-email', [InvoiceController::class, 'sendEmail'])->name('invoices.send-email');
         Route::get('/invoices/{invoice}/email-status', [InvoiceEmailStatusController::class, 'show'])->name('invoices.email-status');
         Route::post('/invoices/{invoice}/email-warm-up', [EmailWorkerWarmUpController::class, 'store'])->middleware('throttle:20,1')->name('invoices.email-warm-up');
+        Route::post('/invoices/{invoice}/payment-suggestion', [PaymentSuggestionController::class, 'store'])->middleware('throttle:payment-suggestions')->name('invoices.payment-suggestion');
         Route::post('/invoices/{invoice}/email-draft', [InvoiceEmailDraftController::class, 'store'])->middleware('throttle:email-drafts')->name('invoices.email-draft');
         Route::post('/invoices/{invoice}/payments', [InvoiceController::class, 'recordPayment'])->name('invoices.payments.store');
         Route::delete('/invoices/{invoice}/payments/{payment}', [InvoiceController::class, 'deletePayment'])->name('invoices.payments.destroy');

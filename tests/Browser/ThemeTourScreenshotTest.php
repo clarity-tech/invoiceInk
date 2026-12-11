@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Agents\InvoiceDrafter;
+use App\Ai\Agents\PaymentReader;
 use App\Enums\InvoiceStatus;
 use App\Models\Organization;
 use App\Models\User;
@@ -40,7 +41,7 @@ function tourVisit(string $path, bool $mobile = false)
     return env('THEME_TOUR_SCHEME') === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
 }
 
-function tourShot($page, string $name): void
+function tourShot($page, string $name, bool $fullPage = true): void
 {
     $dir = base_path('tests/Browser/Screenshots/'.tourDir());
     if (! is_dir($dir)) {
@@ -69,7 +70,7 @@ function tourShot($page, string $name): void
         ]).then(() => true)
         JS);
     $page->wait(0.6);
-    $page->screenshot(fullPage: true, filename: tourDir().'/'.$name);
+    $page->screenshot(fullPage: $fullPage, filename: tourDir().'/'.$name);
 
     expect("{$dir}/{$name}.png")->toBeFile();
 }
@@ -430,4 +431,49 @@ it('tours drafting with AI', function () {
     $page = tourVisit('/estimates/create');
     $page->click('Draft with AI')->assertSee('AI fills in the estimate');
     tourShot($page, '59-estimate-draft-dialog');
+});
+
+it('tours filling a payment from a document', function () {
+    $data = seedTourData();
+    config(['ai.providers.anthropic.key' => 'tour-key']);
+    $data['org']->update(['ai_drafting_enabled' => true]);
+    $this->actingAs($data['user']);
+
+    $overdue = $data['invoices']['overdue']->load('customer');
+    $sent = $data['invoices']['sent'];
+
+    // A remittance advice that pays two invoices at once, each for its balance.
+    $remittance = [['payments' => [[
+        'payer' => $overdue->customer->name,
+        'amount' => '87910.00',
+        'tds_amount' => null,
+        'tds_section' => null,
+        'currency' => 'INR',
+        'date' => '2026-10-12',
+        'method' => 'bank_transfer',
+        'reference' => 'RTGS-26101200417',
+        'invoices' => [
+            ['number' => $overdue->invoice_number, 'amount' => '37760.00'],
+            ['number' => $sent->invoice_number, 'amount' => '50150.00'],
+        ],
+        'narration' => 'RTGS/'.$overdue->customer->name.'/'.$overdue->invoice_number.' '.$sent->invoice_number,
+    ]]]];
+    PaymentReader::fake([...$remittance, ...$remittance]);
+
+    $page = tourVisit("/invoices/{$overdue->id}")->resize(1280, 1500);
+    $page->click('button:has-text("Record payment")')->assertSee('Fill from a statement');
+    tourShot($page, '70-record-payment-with-ai', fullPage: false);
+
+    $page->click('button:has-text("Fill from a statement")')
+        ->fill('textarea[aria-label="Payment message"]', 'Remittance advice RTGS-26101200417: 87,910.00 received against '.$overdue->invoice_number.' and '.$sent->invoice_number.'.');
+    tourShot($page, '71-record-payment-paste', fullPage: false);
+
+    $page->click('button:has-text("Read it")')->waitForText('Filled in from pasted text.');
+    tourShot($page, '72-record-payment-filled', fullPage: false);
+
+    $page = tourVisit("/invoices/{$overdue->id}", mobile: true);
+    $page->click('button:has-text("Record payment")')->click('button:has-text("Fill from a statement")')
+        ->fill('textarea[aria-label="Payment message"]', 'RTGS-26101200417 87,910.00')
+        ->click('button:has-text("Read it")')->waitForText('Filled in from pasted text.');
+    tourShot($page, '73-record-payment-filled-phone', fullPage: false);
 });
