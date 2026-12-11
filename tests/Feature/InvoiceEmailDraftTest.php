@@ -65,6 +65,20 @@ it('writes the email from the invoice and returns it as safe HTML', function () 
         && $prompt->contains("The sender's note: Mention we can split the payment"));
 });
 
+// A draft is never overdue, but the email being written is the one that sends
+// it, so a draft first sent after its due date is described as late -- and
+// one day late reads "1 day".
+it('tells the writer how late a draft is that the email will send', function () {
+    $invoice = emailDraftInvoice();
+    $invoice->update(['status' => InvoiceStatus::DRAFT, 'amount_paid' => 0, 'due_at' => '2026-10-15']);
+    EmailWriter::fake([['subject' => 'Invoice INV-ED-001', 'paragraphs' => ['Hello,']]]);
+
+    postEmailDraft($invoice->organization->owner, $invoice, ['tone' => 'friendly', 'template_type' => 'invoice_initial'])->assertOk();
+
+    EmailWriter::assertPrompted(fn (AgentPrompt $prompt) => $prompt->contains('Overdue by 1 day')
+        && ! $prompt->contains('Overdue by 1 days'));
+});
+
 it('writes for an estimate as an estimate', function () {
     $invoice = emailDraftInvoice();
     $estimate = createInvoiceWithItems(['type' => 'estimate', 'invoice_number' => 'EST-ED-001', 'due_at' => '2026-11-01'], null, $invoice->organization);

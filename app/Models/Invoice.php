@@ -32,6 +32,19 @@ class Invoice extends Model implements HasMedia
 {
     use HasFactory, HasUlids, InteractsWithMedia, SoftDeletes;
 
+    /**
+     * Statuses in which a document cannot be late, whatever its due date: a
+     * draft has not gone to the customer yet, a paid one is settled, and a
+     * void one is not owed. isOverdue(), isDueToday() and scopeOverdue() all
+     * read this one list, so the row and the query forms cannot drift apart.
+     *
+     * Drafts were counted until they were found inflating the dashboard's
+     * overdue count and labelling unsent invoices "Overdue by N days".
+     *
+     * @var list<InvoiceStatus>
+     */
+    private const NEVER_LATE = [InvoiceStatus::DRAFT, InvoiceStatus::PAID, InvoiceStatus::VOID];
+
     protected $fillable = [
         'type',
         'subject',
@@ -244,14 +257,13 @@ class Invoice extends Model implements HasMedia
     }
 
     /**
-     * The query form of isOverdue(): still owed, and due before today.
+     * The query form of isOverdue(): sent, still owed, and due before today.
      *
      * @param  Builder<Invoice>  $query
      */
     public function scopeOverdue(Builder $query): Builder
     {
-        return $query->where('status', '!=', InvoiceStatus::PAID)
-            ->where('status', '!=', InvoiceStatus::VOID)
+        return $query->whereNotIn('status', self::NEVER_LATE)
             ->where('due_at', '<', today());
     }
 
@@ -415,7 +427,8 @@ class Invoice extends Model implements HasMedia
     }
 
     /**
-     * Whether the due date has passed and the document is still owed.
+     * Whether the due date has passed and the document, sent and not yet
+     * settled, is still owed. A draft is never overdue; see NEVER_LATE.
      *
      * Overdue starts the day after the due date, not on it. `due_at` holds
      * midnight UTC of the due date, so comparing it with the current instant
@@ -425,26 +438,42 @@ class Invoice extends Model implements HasMedia
      *
      * Mirrors scopeOverdue() deliberately: the list needs this per row, and
      * the dashboard needs it as a query, so the rule is written twice. Both use
-     * the same `due_at < today()` comparison -- if one changes the other must
-     * follow.
+     * the same statuses and the same `due_at < today()` comparison -- if one
+     * changes the other must follow. InvoiceOverdueParityTest holds them
+     * together.
      */
     public function isOverdue(): bool
     {
         return $this->due_at !== null
-            && ! in_array($this->status, [InvoiceStatus::PAID, InvoiceStatus::VOID], true)
+            && ! in_array($this->status, self::NEVER_LATE, true)
             && $this->due_at->lt(today());
     }
 
     /**
      * Whether today is the due date of a document still owed: the last day
      * before it becomes overdue. The pages say "Due today" then, in place of
-     * the overdue notice they used to show from 05:30 in India.
+     * the overdue notice they used to show from 05:30 in India. A draft is
+     * not due at all until it is sent.
      */
     public function isDueToday(): bool
     {
         return $this->due_at !== null
-            && ! in_array($this->status, [InvoiceStatus::PAID, InvoiceStatus::VOID], true)
+            && ! in_array($this->status, self::NEVER_LATE, true)
             && $this->due_at->isToday();
+    }
+
+    /**
+     * This document as its recipient will hold it once an email about it
+     * arrives. Sending a draft is what makes it sent, so an email built from
+     * one -- the Gmail markup, the overdue template's day count -- judges it
+     * as sent: a draft is never overdue, but one first sent after its due
+     * date arrives late. A copy; this model is left as it is.
+     */
+    public function asSent(): static
+    {
+        return $this->status === InvoiceStatus::DRAFT
+            ? (clone $this)->forceFill(['status' => InvoiceStatus::SENT])
+            : $this;
     }
 
     /**

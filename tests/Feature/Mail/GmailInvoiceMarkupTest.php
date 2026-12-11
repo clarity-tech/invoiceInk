@@ -86,6 +86,8 @@ it('reports where the invoice stands on payment', function (array $attributes, s
         ->totalPaymentDue->price->toBe($price);
 })->with([
     'a draft on its first send' => [['status' => InvoiceStatus::DRAFT, 'due_at' => '2026-11-15'], 'PaymentDue', '118.00'],
+    // Never overdue as a draft, but this email sends it, already late.
+    'a draft first sent after its due date' => [['status' => InvoiceStatus::DRAFT, 'due_at' => '2026-10-20'], 'PaymentPastDue', '118.00'],
     // Due today is not past due: the test clock reads 2026-11-01 10:00 UTC.
     'due today' => [['status' => InvoiceStatus::SENT, 'due_at' => '2026-11-01'], 'PaymentDue', '118.00'],
     'past its due date' => [['status' => InvoiceStatus::SENT, 'due_at' => '2026-10-20'], 'PaymentPastDue', '118.00'],
