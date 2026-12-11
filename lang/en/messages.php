@@ -105,6 +105,7 @@ return [
         'default_series_updated' => 'Default numbering series updated successfully!',
         'estimate_converted' => 'Estimate converted to invoice successfully!',
         'send_email_failed' => 'Failed to send email: :error',
+        'payment_updated' => 'Payment updated.',
     ],
 
     'system' => [
@@ -129,6 +130,27 @@ return [
         'validation_failed' => 'Please correct the errors below and try again.',
         'session_expired' => 'Your session has expired. Please log in again.',
         'maintenance_mode' => 'The application is currently under maintenance. Please try again later.',
+    ],
+
+    // The payment audit trail, one line per entry (PaymentActivity::description()).
+    'payment_activity' => [
+        'system' => 'System',
+        'recorded' => ':actor recorded a payment: :details',
+        'edited' => ':actor edited a payment: :details',
+        'deleted' => ':actor deleted a payment: :details',
+        'change' => ':field :from → :to',
+        // What a field reads as before it was filled in, or once it is cleared.
+        'none' => 'none',
+        'fields' => [
+            'amount' => 'Amount',
+            'tds_amount' => 'TDS',
+            'tds_section' => 'TDS section',
+            'payment_date' => 'Payment date',
+            'payment_method' => 'Method',
+            'reference' => 'Reference',
+            'notes' => 'Notes',
+        ],
+        'estimate_not_editable' => 'Payments can only be edited on invoices, not estimates.',
     ],
 
     'share_link' => [

@@ -119,6 +119,15 @@ class Invoice extends Model implements HasMedia
         return $this->hasMany(Payment::class);
     }
 
+    /**
+     * The audit trail of this invoice's payments. Rows go with the invoice
+     * only when it is deleted permanently, not when it is moved to Trash.
+     */
+    public function paymentActivities(): HasMany
+    {
+        return $this->hasMany(PaymentActivity::class);
+    }
+
     public function emailDeliveries(): HasMany
     {
         return $this->hasMany(EmailDelivery::class);

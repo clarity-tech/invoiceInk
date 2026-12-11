@@ -322,6 +322,17 @@ export interface Payment {
     updated_at: string;
 }
 
+/** One line of the payment audit trail; see PaymentActivity::forPage(). */
+export interface PaymentActivityEntry {
+    id: number;
+    event: 'recorded' | 'edited' | 'deleted';
+    /** Who did it, or "System" when nobody was signed in. */
+    actor_name: string;
+    /** The whole line, plain text: "Priya edited a payment: Amount ₹500.00 → ₹700.00". */
+    description: string;
+    created_at: string | null;
+}
+
 export interface InvoiceItem {
     id: number;
     invoice_id: number;
