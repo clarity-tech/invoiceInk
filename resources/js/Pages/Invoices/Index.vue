@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { Bell, Copy, Download, Trash2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { Bell, Copy, Download, Search, Trash2 } from 'lucide-vue-next';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import AiDraftButton from '@/Components/Invoice/AiDraftButton.vue';
 import CreateDocumentActions from '@/Components/Invoice/CreateDocumentActions.vue';
 import InvoiceListFilters, {
@@ -17,6 +17,7 @@ import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
 import { Select } from '@/Components/ui/select';
 import { formatDate } from '@/composables/useFormatDate';
 import { overdueLabel } from '@/composables/useOverdueLabel';
@@ -55,6 +56,7 @@ interface AppliedFilters {
     overdue?: boolean;
     outstanding?: boolean;
     paid?: string | null;
+    search?: string | null;
     sort?: SortColumn | null;
     direction?: SortDirection | null;
     /** The page size in use; the server always sends it. */
@@ -133,6 +135,54 @@ const perPage = ref<number>(props.filters.per_page ?? props.pageSizes.default);
 
 const statusOptions = computed(() => props.statusOptionsByTab[activeTab.value]);
 
+/**
+ * Search runs on the server, so it spans every page rather than the rows this
+ * one holds, and it rides along with the tab and the other filters like any
+ * of them. Debounced so typing does not fire a request per keystroke;
+ * `preserveState` keeps the box focused across the round trip.
+ */
+const searchQuery = ref(props.filters.search ?? '');
+
+/**
+ * The term the list was last asked for. A box that already agrees with it
+ * needs no request, and the props that come back for it must not overwrite
+ * the box, which may be a few keys ahead by then.
+ */
+let requestedSearch = searchQuery.value;
+
+let searchTimeout: ReturnType<typeof setTimeout> | undefined;
+
+watch(searchQuery, (value) => {
+    clearTimeout(searchTimeout);
+
+    if (value.trim() === requestedSearch) {
+        return;
+    }
+
+    searchTimeout = setTimeout(applyFilters, 300);
+});
+
+// Inertia reuses this page for same-page visits, so Back to an unsearched list
+// would otherwise leave the old term in the box. Only a term this page did not
+// ask for is copied in: Back, Forward, or a link that carries one.
+watch(
+    () => props.filters.search,
+    (value) => {
+        const term = value ?? '';
+
+        if (term === requestedSearch) {
+            return;
+        }
+
+        requestedSearch = term;
+        searchQuery.value = term;
+    },
+);
+
+onUnmounted(() => {
+    clearTimeout(searchTimeout);
+});
+
 function filterStateFrom(filters: AppliedFilters): InvoiceListFilterState {
     return {
         customer: filters.customer ?? null,
@@ -167,6 +217,7 @@ const hasActiveFilters = computed(() => {
 
     return Boolean(
         statusFilter.value ||
+        searchQuery.value.trim() ||
         filters.customer !== null ||
         filters.period ||
         filters.currency ||
@@ -176,8 +227,11 @@ const hasActiveFilters = computed(() => {
     );
 });
 
-/** Whether the list is narrowed, so an empty one means "no match", not "none yet". */
-const isFiltered = computed(() => {
+/**
+ * Whether anything but the search narrows the list, as the server applied it.
+ * Kept apart so an empty list can offer to clear the search on its own.
+ */
+const hasAppliedFilters = computed(() => {
     const filters = props.filters;
 
     return Boolean(
@@ -190,6 +244,11 @@ const isFiltered = computed(() => {
         filters.paid,
     );
 });
+
+/** Whether the list is narrowed, so an empty one means "no match", not "none yet". */
+const isFiltered = computed(
+    () => Boolean(props.filters.search) || hasAppliedFilters.value,
+);
 
 const sortColumn = ref<SortColumn | null>(props.filters.sort ?? null);
 const sortDirection = ref<SortDirection | null>(
@@ -276,7 +335,7 @@ const sortChoice = computed({
 
 /**
  * The summary figure the list is showing exactly, to mark it: the Invoices
- * tab with that one toggle on and nothing else narrowing it.
+ * tab with that one toggle on and nothing else narrowing it, a search included.
  */
 const currentFigure = computed<SummaryFigure | null>(() => {
     const filters = props.filters;
@@ -288,6 +347,7 @@ const currentFigure = computed<SummaryFigure | null>(() => {
 
     const narrowedOtherwise =
         filters.status ||
+        filters.search ||
         filters.customer ||
         filters.period ||
         filters.currency;
@@ -301,13 +361,15 @@ const currentFigure = computed<SummaryFigure | null>(() => {
 
 /**
  * Opens the list on exactly the invoices a figure adds up: the Invoices tab
- * and that figure's toggle, with every other filter cleared. Anything else
- * would make the list disagree with the number just clicked. The page size
- * and the sort stay, since they change how the rows show, not which.
+ * and that figure's toggle, with every other filter and the search cleared.
+ * Anything else would make the list disagree with the number just clicked.
+ * The page size and the sort stay, since they change how the rows show, not
+ * which.
  */
 function showFigure(figure: SummaryFigure) {
     activeTab.value = 'invoice';
     statusFilter.value = '';
+    searchQuery.value = '';
     listFilters.value = {
         ...filterStateFrom({ type: null, status: null }),
         outstanding: figure === 'outstanding',
@@ -323,6 +385,9 @@ function showFigure(figure: SummaryFigure) {
  * is carried along, but left out at the default so the usual URL stays clean.
  */
 function applyFilters() {
+    // A tab or filter change while a search is pending sends both at once.
+    clearTimeout(searchTimeout);
+
     const params: Record<string, string> = {};
     const filters = listFilters.value;
 
@@ -366,6 +431,13 @@ function applyFilters() {
         params.paid = filters.paid;
     }
 
+    const search = searchQuery.value.trim();
+    requestedSearch = search;
+
+    if (search) {
+        params.search = search;
+    }
+
     if (sortColumn.value && sortDirection.value) {
         params.sort = sortColumn.value;
         params.direction = sortDirection.value;
@@ -390,7 +462,13 @@ function onListFiltersChange(filters: InvoiceListFilterState) {
  */
 function clearFilters() {
     statusFilter.value = '';
+    searchQuery.value = '';
     listFilters.value = filterStateFrom({ type: null, status: null });
+    applyFilters();
+}
+
+function clearSearch() {
+    searchQuery.value = '';
     applyFilters();
 }
 
@@ -507,6 +585,32 @@ const tabs: { key: Tab; label: string }[] = [
                     >
                         {{ tab.label }}
                     </button>
+                </div>
+
+                <!--
+                    Between the tabs and the status, and the one control that
+                    grows: on a phone it wraps to a full-width row of its own.
+                -->
+                <div class="relative w-full sm:w-auto sm:min-w-64 sm:flex-1">
+                    <label for="invoice-search" class="sr-only">
+                        Search invoices and estimates
+                    </label>
+                    <Search
+                        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint-foreground"
+                        aria-hidden="true"
+                    />
+                    <!-- The shared control, not the select's older classes:
+                         it keeps 16px on a touch screen, so tapping it does
+                         not zoom the page on an iPhone. -->
+                    <Input
+                        id="invoice-search"
+                        v-model="searchQuery"
+                        type="search"
+                        enterkeyhint="search"
+                        autocomplete="off"
+                        placeholder="Search number, customer, notes or amount"
+                        class="pl-9"
+                    />
                 </div>
 
                 <label for="status-filter" class="sr-only">
@@ -1003,21 +1107,46 @@ const tabs: { key: Tab; label: string }[] = [
                                 <h3
                                     class="text-sm font-semibold text-foreground"
                                 >
-                                    No documents match these filters
+                                    <template v-if="hasAppliedFilters">
+                                        No documents match these filters
+                                    </template>
+                                    <template v-else>
+                                        No documents match
+                                    </template>
                                 </h3>
                                 <p class="mt-1 text-sm text-muted-foreground">
-                                    No document meets all of them at once. Clear
-                                    the filters to see every document.
+                                    <template v-if="filters.search">
+                                        Nothing matches “{{ filters.search }}”
+                                        here. Check the spelling, or try the
+                                        number, the customer or the amount.
+                                    </template>
+                                    <template v-else>
+                                        No document meets all of them at once.
+                                        Clear the filters to see every document.
+                                    </template>
                                 </p>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    class="mt-4"
-                                    @click="clearFilters"
+                                <div
+                                    class="mt-4 flex flex-wrap justify-center gap-3"
                                 >
-                                    Clear filters
-                                </Button>
+                                    <Button
+                                        v-if="filters.search"
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        @click="clearSearch"
+                                    >
+                                        Clear search
+                                    </Button>
+                                    <Button
+                                        v-if="hasAppliedFilters"
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        @click="clearFilters"
+                                    >
+                                        Clear filters
+                                    </Button>
+                                </div>
                             </td>
                         </tr>
                         <tr

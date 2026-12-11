@@ -99,6 +99,16 @@ class InvoiceController extends Controller
         $listFilters = InvoiceListFilters::fromRequest($request, $request->user()->currentTeam);
         $listFilters->apply($query);
 
+        // Searched on the server so it spans every page, not only the rows the
+        // current one holds. Capped because a pasted paragraph is not a search.
+        // Text only: a hand-edited ?search[]=x is ignored rather than failing.
+        $searchInput = $request->query('search');
+        $search = is_string($searchInput) ? mb_substr(trim($searchInput), 0, 100) : '';
+
+        if ($search !== '') {
+            $query->search($search);
+        }
+
         $sort = InvoiceListSort::fromRequest($request);
         $sort->apply($query);
 
@@ -122,6 +132,7 @@ class InvoiceController extends Controller
                 'type' => $type,
                 'status' => $status,
                 ...$listFilters->toArray(),
+                'search' => $search !== '' ? $search : null,
                 ...$sort->toArray(),
                 // The size actually used, so a rejected value does not linger
                 // in the picker.
