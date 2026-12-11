@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.39.1](https://github.com/clarity-tech/invoiceInk/compare/v1.39.0...v1.39.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump typescript-eslint ([89401be](https://github.com/clarity-tech/invoiceInk/commit/89401be8fd8e72659d6a24ff4ea240c06a62839e))
+* **deps:** bump the composer-runtime group with 4 updates ([ae91e8b](https://github.com/clarity-tech/invoiceInk/commit/ae91e8b89608a5a7f87e0185e7120e991e2196a9))
+* **deps:** bump the frontend-runtime group with 5 updates ([2b758b3](https://github.com/clarity-tech/invoiceInk/commit/2b758b36b057ba254425cae707082df1767576e7))
+* put the total in the markup of a reminder for several invoices ([1309f13](https://github.com/clarity-tech/invoiceInk/commit/1309f13ac9a4e6f628b706431b6fd28ffa8c32aa))
+
 ## [1.39.0](https://github.com/clarity-tech/invoiceInk/compare/v1.38.0...v1.39.0) (2026-12-10)
 
 
