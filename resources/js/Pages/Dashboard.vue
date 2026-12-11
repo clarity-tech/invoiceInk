@@ -17,10 +17,12 @@ interface Stats {
     total_revenue: number;
     total_collected: number;
     total_outstanding: number;
+    payment_count: number;
+    overdue_amount: number;
+    owed_in_other_currency: boolean;
     invoice_count: number;
     paid_count: number;
     overdue_count: number;
-    collection_rate: number;
     currency: Currency | null;
 }
 
@@ -112,8 +114,17 @@ const currency = computed(() => props.stats.currency ?? 'INR');
  * an organization invoicing entirely in one foreign currency sees converted
  * figures and, with a single group, no explanation of where they came from.
  */
-const hasConvertedAmounts = computed(() =>
+const hasOtherCurrencyInPeriod = computed(() =>
     props.currencyBreakdown.some((row) => row.currency !== currency.value),
+);
+
+/**
+ * Outstanding spans every period, so what it adds up can have been converted
+ * when the period's own currencies were not. The "≈" follows this wider test;
+ * the Original Currencies card, which lists the period's currencies, does not.
+ */
+const hasConvertedAmounts = computed(
+    () => props.stats.owed_in_other_currency || hasOtherCurrencyInPeriod.value,
 );
 
 /**
@@ -356,8 +367,8 @@ const totalStatusCount = computed(() =>
                     <!--
                         Semantic colour has to follow the number. A flat green
                         made a collected total of zero -- alongside overdue
-                        invoices and a 0% collection rate -- look exactly like
-                        a healthy figure.
+                        invoices and no payments -- look exactly like a healthy
+                        figure.
                     -->
                     <div
                         class="mt-2 text-2xl font-bold"
@@ -370,7 +381,8 @@ const totalStatusCount = computed(() =>
                         {{ fmt(stats.total_collected) }}
                     </div>
                     <div class="mt-1 text-sm text-muted-foreground">
-                        {{ stats.collection_rate }}% collection rate
+                        {{ stats.payment_count }}
+                        {{ stats.payment_count === 1 ? 'payment' : 'payments' }}
                     </div>
                 </div>
 
@@ -378,7 +390,9 @@ const totalStatusCount = computed(() =>
                 <div class="rounded-lg bg-card p-5 shadow">
                     <div class="flex items-center justify-between">
                         <div class="text-sm font-medium text-muted-foreground">
-                            Outstanding
+                            Outstanding<span class="text-faint-foreground">
+                                (now)</span
+                            >
                         </div>
                         <svg
                             class="size-5 text-warning"
@@ -415,10 +429,10 @@ const totalStatusCount = computed(() =>
                         "
                     >
                         {{ stats.overdue_count }} overdue<span
-                            v-if="!isAllTime"
-                            class="font-normal text-faint-foreground"
+                            v-if="stats.overdue_count > 0"
+                            class="font-normal"
                         >
-                            · all time</span
+                            · {{ fmt(stats.overdue_amount) }}</span
                         >
                     </div>
                 </div>
@@ -465,7 +479,7 @@ const totalStatusCount = computed(() =>
             <!-- Per-currency amounts, shown whenever the KPIs above involved
                  a conversion -- including a single, wholly foreign currency. -->
             <div
-                v-if="hasConvertedAmounts"
+                v-if="hasOtherCurrencyInPeriod"
                 class="mb-8 rounded-lg bg-card p-5 shadow"
             >
                 <div class="mb-3 flex items-baseline justify-between gap-2">

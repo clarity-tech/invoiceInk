@@ -172,6 +172,15 @@ return [
         'rate_limited' => 'You have written a lot of emails with AI in the last hour. Try again later.',
     ],
 
+    'inky' => [
+        'unavailable' => 'Inky is turned off for this organization.',
+        'not_found' => 'That conversation, invoice or customer was not found.',
+        'rate_limited' => 'You have asked Inky a lot in the last hour. Try again later.',
+        'failed' => 'Inky could not get an answer just now. Try again in a moment.',
+        'working' => 'Working on it',
+        'empty' => 'I could not put an answer together for that. Try asking it another way.',
+    ],
+
     'reminder' => [
         'title' => 'Payment reminder from :organization',
         'invoice' => 'Invoice',

@@ -8,6 +8,7 @@ use App\Models\Location;
 use App\Models\Organization;
 use App\Models\User;
 use App\ValueObjects\ContactCollection;
+use Illuminate\Http\Client\Request;
 
 // Global test counter to ensure unique values
 $GLOBALS['test_counter'] = $GLOBALS['test_counter'] ?? 0;
@@ -366,5 +367,100 @@ if (! function_exists('viewerOf')) {
         $viewer->switchTeam($organization);
 
         return $viewer;
+    }
+}
+
+// Inky: helpers for reading its stream and faking what Anthropic sends.
+if (! function_exists('sseFrames')) {
+    /**
+     * Parses a server-sent event body into [event, data] pairs.
+     *
+     * @return list<array{0: string, 1: array<string, mixed>}>
+     */
+    function sseFrames(string $body): array
+    {
+        $frames = [];
+
+        foreach (array_filter(explode("\n\n", trim($body))) as $block) {
+            preg_match('/^event: (.+)$/m', $block, $event);
+            preg_match('/^data: (.+)$/m', $block, $data);
+            $frames[] = [$event[1], json_decode($data[1], true)];
+        }
+
+        return $frames;
+    }
+}
+
+if (! function_exists('inkyUser')) {
+    function inkyUser(array $organization = []): User
+    {
+        config(['ai.providers.anthropic.key' => 'test-key']);
+
+        $user = User::factory()->withPersonalTeam()->create();
+        $user->currentTeam->update(['ai_drafting_enabled' => true, 'currency' => 'INR', 'country_code' => 'IN', ...$organization]);
+
+        return $user->fresh();
+    }
+}
+
+if (! function_exists('anthropicEvent')) {
+    /** One server-sent event the way Anthropic writes it. */
+    function anthropicEvent(string $type, array $data): string
+    {
+        return "event: {$type}\ndata: ".json_encode(['type' => $type, ...$data])."\n\n";
+    }
+}
+
+if (! function_exists('anthropicToolCall')) {
+    /**
+     * A streamed Anthropic reply that asks for one tool.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    function anthropicToolCall(string $tool, array $input): string
+    {
+        return anthropicEvent('message_start', ['message' => ['id' => 'msg_1', 'model' => 'claude-haiku-5-5', 'usage' => ['input_tokens' => 10, 'output_tokens' => 1]]])
+            .anthropicEvent('content_block_start', ['index' => 0, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => $tool, 'input' => new stdClass]])
+            .anthropicEvent('content_block_delta', ['index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => json_encode($input)]])
+            .anthropicEvent('content_block_stop', ['index' => 0])
+            .anthropicEvent('message_delta', ['delta' => ['stop_reason' => 'tool_use'], 'usage' => ['output_tokens' => 20]])
+            .anthropicEvent('message_stop', []);
+    }
+}
+
+if (! function_exists('anthropicText')) {
+    /**
+     * A streamed Anthropic reply that answers in text, in the chunks given.
+     *
+     * @param  list<string>  $chunks
+     */
+    function anthropicText(array $chunks): string
+    {
+        $body = anthropicEvent('message_start', ['message' => ['id' => 'msg_2', 'model' => 'claude-haiku-5-5', 'usage' => ['input_tokens' => 50, 'output_tokens' => 1]]])
+            .anthropicEvent('content_block_start', ['index' => 0, 'content_block' => ['type' => 'text', 'text' => '']]);
+
+        foreach ($chunks as $chunk) {
+            $body .= anthropicEvent('content_block_delta', ['index' => 0, 'delta' => ['type' => 'text_delta', 'text' => $chunk]]);
+        }
+
+        return $body
+            .anthropicEvent('content_block_stop', ['index' => 0])
+            .anthropicEvent('message_delta', ['delta' => ['stop_reason' => 'end_turn'], 'usage' => ['output_tokens' => 30]])
+            .anthropicEvent('message_stop', []);
+    }
+}
+
+if (! function_exists('sentToAnthropic')) {
+    /**
+     * @return list<string> every body sent to Anthropic
+     */
+    function sentToAnthropic(): array
+    {
+        return Http::recorded()
+            ->map(fn (array $pair): Request => $pair[0])
+            ->filter(fn (Request $request): bool => str_contains($request->url(), 'anthropic'))
+            ->map(fn (Request $request): string => $request->body())
+            ->values()
+            ->all();
     }
 }

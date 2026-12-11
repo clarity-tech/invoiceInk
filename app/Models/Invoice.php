@@ -316,6 +316,20 @@ class Invoice extends Model implements HasMedia
         return $query->where('organization_id', $organizationId);
     }
 
+    /**
+     * Invoices that have been billed: neither a draft, which nobody has been
+     * asked to pay yet, nor void, which no longer stands. This is what "Total
+     * Invoiced" adds up. A draft still counts as outstanding (see
+     * scopeOutstanding()); only the amount billed leaves it out.
+     *
+     * @param  Builder<Invoice>  $query
+     */
+    public function scopeBilled(Builder $query): Builder
+    {
+        return $query->where('type', 'invoice')
+            ->whereNotIn('status', [InvoiceStatus::DRAFT, InvoiceStatus::VOID]);
+    }
+
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);

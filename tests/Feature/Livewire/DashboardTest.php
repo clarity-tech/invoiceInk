@@ -1,6 +1,24 @@
 <?php
 
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\User;
+
+/**
+ * The payment behind an invoice's amount_paid, dated today. Collected is the
+ * payments dated in the period, so an invoice that only says it was paid does
+ * not count.
+ */
+function recordTodaysPayment(Invoice $invoice): void
+{
+    Payment::create([
+        'invoice_id' => $invoice->id,
+        'amount' => $invoice->amount_paid,
+        'currency' => $invoice->currency,
+        'payment_date' => now(),
+        'payment_method' => 'bank_transfer',
+    ]);
+}
 
 it('renders dashboard for authenticated user', function () {
     $user = User::factory()->withPersonalTeam()->create();
@@ -49,12 +67,12 @@ it('calculates stats from invoices', function () {
 
     $this->actingAs($user);
 
-    createInvoiceWithItems([
+    recordTodaysPayment(createInvoiceWithItems([
         'type' => 'invoice',
         'status' => 'sent',
         'issued_at' => now(),
         'amount_paid' => 50000,
-    ], null, $org);
+    ], null, $org));
 
     $response = $this->get('/dashboard');
 
@@ -102,7 +120,7 @@ it('converts multi-currency invoice totals to org currency using stored exchange
     $this->actingAs($user);
 
     // USD invoice: $100.00 with rate 80 INR/USD => 8000.00 INR = 800,000 paise
-    createInvoiceWithItems([
+    recordTodaysPayment(createInvoiceWithItems([
         'type' => 'invoice',
         'status' => 'paid',
         'issued_at' => now(),
@@ -112,10 +130,10 @@ it('converts multi-currency invoice totals to org currency using stored exchange
         'tax' => 0,
         'total' => 10000,
         'amount_paid' => 10000,
-    ], null, $org);
+    ], null, $org));
 
     // INR invoice: ₹500.00 with rate 1 (same currency)
-    createInvoiceWithItems([
+    recordTodaysPayment(createInvoiceWithItems([
         'type' => 'invoice',
         'status' => 'paid',
         'issued_at' => now(),
@@ -125,7 +143,7 @@ it('converts multi-currency invoice totals to org currency using stored exchange
         'tax' => 0,
         'total' => 50000,
         'amount_paid' => 50000,
-    ], null, $org);
+    ], null, $org));
 
     $response = $this->get('/dashboard');
 
@@ -154,7 +172,7 @@ it('exposes per-currency breakdown sorted by total', function () {
         'amount_paid' => 0,
     ], null, $org);
 
-    createInvoiceWithItems([
+    recordTodaysPayment(createInvoiceWithItems([
         'type' => 'invoice',
         'status' => 'paid',
         'issued_at' => now(),
@@ -162,7 +180,7 @@ it('exposes per-currency breakdown sorted by total', function () {
         'exchange_rate' => 1.0,
         'total' => 50000,
         'amount_paid' => 50000,
-    ], null, $org);
+    ], null, $org));
 
     $response = $this->get('/dashboard');
 
