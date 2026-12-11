@@ -167,6 +167,42 @@ return [
         'rate_limited' => 'You have asked for a lot of suggestions in the last hour. Try again later.',
     ],
 
+    'payment_suggestion' => [
+        'pasted_text' => 'pasted text',
+        'failed' => 'The document could not be read just now. Try again, or fill in the payment yourself.',
+        'rate_limited' => 'You have read a lot of payment documents in the last hour. Try again later.',
+        'reason' => [
+            'reference' => 'The document names :number.',
+            'payer_and_amount' => ':payer paid :amount, the balance due.',
+            'payer_and_tds' => ':payer paid :amount, the balance due after :rate% TDS under :section.',
+            'payer' => ':payer paid :amount, less than the :balance due.',
+            'amount_only' => 'The amount is the balance due, but the document does not say who paid or for which invoice.',
+        ],
+        'also' => [
+            'names_it' => 'The document names it.',
+            'settles_it' => 'The amount is its balance due.',
+        ],
+        'warning' => [
+            'nothing_read' => 'No payments received were found in the document.',
+            'no_match' => 'The document\'s payment does not match this invoice.|None of the document\'s :count payments matches this invoice.',
+            'other_currency' => 'The document\'s payments are not in :invoice, the currency of this invoice.',
+            'foreign_currency' => 'The document shows :amount for this invoice, but the invoice is in :invoice, so it is not used.',
+            'also_matches' => 'Another payment in the document also matches this invoice.|:count other payments in the document also match this invoice.',
+            'shared' => 'This payment covers several invoices and the document does not say how much is for each, so check the amount.',
+            'tds_shared' => 'The document shows TDS of :amount for several invoices together. It is not added here: add this invoice\'s share yourself.',
+            'tds_on_invoice' => 'The document shows TDS of :amount, but this invoice already deducts TDS from its total, so it is not added.',
+            'tds_not_offered' => 'The document shows TDS of :amount, but TDS is not recorded on this invoice, so it is not added.',
+            'tds_worked_out' => 'The TDS of :amount is worked out from the balance, not read from the document. Check it against the customer\'s certificate.',
+            'more_than_due' => 'The document shows :amount, more than the :balance still due.',
+            'payer_differs' => 'The payer, :payer, is not this invoice\'s customer, :customer.',
+            'other_open_invoices' => 'This customer has another open invoice, so check which one this settles.|This customer has :count other open invoices, so check which one this settles.',
+            'unknown_invoice' => 'The document names :number, which is not one of your invoices.',
+            'duplicate_reference' => 'A payment with the reference :reference is already recorded on :invoice. Check this is not the same one.',
+            'future_date' => 'The document dates this :date, which has not come yet.',
+            'before_issue' => 'The document dates this :date, before the invoice was issued on :issued.',
+        ],
+    ],
+
     'email_draft' => [
         'failed' => 'The email could not be written just now. Try again, or write it yourself.',
         'rate_limited' => 'You have written a lot of emails with AI in the last hour. Try again later.',

@@ -594,15 +594,9 @@ class InvoiceController extends Controller
      */
     private function tdsPresets(Invoice $invoice): array
     {
-        $organization = $invoice->organization;
-
-        if ($organization?->country_code !== Country::IN || $invoice->customer?->isOverseas()) {
-            return [];
-        }
-
         return array_map(
             fn (TdsPreset $preset): array => $preset->toArray(),
-            TdsPreset::forPayeePan($organization->pan()),
+            TdsPreset::forInvoice($invoice),
         );
     }
 

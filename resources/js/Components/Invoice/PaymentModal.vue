@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
+import { useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import PaymentFromDocument from '@/Components/Invoice/PaymentFromDocument.vue';
 import { formatMoney } from '@/composables/useFormatMoney';
-import type { Invoice, TdsPreset } from '@/types';
+import type { Invoice, SuggestedPayment, TdsPreset } from '@/types';
 
 const props = defineProps<{
     show: boolean;
@@ -15,6 +16,10 @@ const props = defineProps<{
 const emit = defineEmits<{
     close: [];
 }>();
+
+// The shared prop is set when AI is switched on and configured.
+const page = usePage<{ auth: { currentTeam: { ai?: boolean } | null } }>();
+const aiAvailable = computed(() => page.props.auth?.currentTeam?.ai === true);
 
 const balanceDue = computed(() => {
     const total = props.invoice.total ?? 0;
@@ -126,6 +131,22 @@ watch(
     },
 );
 
+/**
+ * Put what the document said into the form. The amount is set as if typed, or
+ * the next TDS change would take it back to the balance less the TDS.
+ */
+function applySuggestion(suggestion: SuggestedPayment) {
+    amountEdited.value = true;
+    form.amount = suggestion.amount;
+    form.tds_amount = props.tdsApplies ? suggestion.tds_amount : 0;
+    form.tds_section =
+        form.tds_amount > 0 ? (suggestion.tds_section ?? '') : '';
+    form.payment_date = suggestion.payment_date ?? form.payment_date;
+    form.payment_method = suggestion.payment_method ?? '';
+    form.reference = suggestion.reference ?? '';
+    form.notes = suggestion.notes ?? '';
+}
+
 function submit() {
     form.post(`/invoices/${props.invoice.id}/payments`, {
         preserveScroll: true,
@@ -145,7 +166,7 @@ function fmt(amount: number): string {
         @keydown.escape="emit('close')"
     >
         <div
-            class="mx-4 w-full max-w-md overflow-hidden rounded-lg bg-card shadow-2xl"
+            class="mx-4 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-lg bg-card shadow-2xl"
             role="dialog"
             aria-modal="true"
         >
@@ -210,6 +231,12 @@ function fmt(amount: number): string {
                     <span class="text-primary">{{ fmt(balanceDue) }}</span>
                 </div>
             </div>
+
+            <PaymentFromDocument
+                v-if="aiAvailable"
+                :invoice="invoice"
+                @apply="applySuggestion"
+            />
 
             <!-- Form -->
             <form class="px-6 py-4" @submit.prevent="submit">

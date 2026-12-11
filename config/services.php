@@ -65,6 +65,15 @@ return [
         'lookups_per_minute' => (int) env('INVOICE_DRAFT_LOOKUPS_PER_MINUTE', 60),
     ],
 
+    // Filling the Record Payment dialog from a bank statement, a remittance
+    // advice or a message. The request runs while the user waits, so the
+    // timeout must stay under the web service's 120s.
+    'payment_suggestions' => [
+        'model' => env('PAYMENT_SUGGESTION_MODEL', 'claude-haiku-5-5'),
+        'timeout' => (int) env('PAYMENT_SUGGESTION_TIMEOUT', 60),
+        'per_hour' => (int) env('PAYMENT_SUGGESTION_PER_HOUR', 20),
+    ],
+
     // Writing emails with AI, from the send and reminder dialogs.
     'email_drafts' => [
         'model' => env('EMAIL_DRAFT_MODEL', 'claude-haiku-5-5'),

@@ -306,6 +306,41 @@ export interface TdsPreset {
     rate: number;
 }
 
+/** What a document says to put in an invoice's Record Payment form. */
+export interface SuggestedPayment {
+    /** Minor units. */
+    amount: number;
+    tds_amount: number;
+    tds_section: string | null;
+    payment_date: string | null;
+    payment_method: string | null;
+    reference: string | null;
+    notes: string | null;
+}
+
+/** Another open invoice a document seems to pay. */
+export interface SuggestedOtherInvoice {
+    invoice_id: number;
+    invoice_number: string;
+    /** Minor units, when the document says how much is for it. */
+    amount: number | null;
+    currency: Currency;
+    url: string;
+    reason: string;
+}
+
+export interface PaymentSuggestion {
+    /** Null when nothing in the document is for this invoice. */
+    payment: SuggestedPayment | null;
+    reason: string | null;
+    warnings: string[];
+    also: SuggestedOtherInvoice[];
+    /** How many payments were found in the document. */
+    read: number;
+    /** The file's name, or "pasted text". */
+    source: string;
+}
+
 export interface Payment {
     id: number;
     invoice_id: number;
