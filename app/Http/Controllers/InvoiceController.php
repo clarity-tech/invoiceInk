@@ -20,6 +20,7 @@ use App\Models\InvoiceItem;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Payment;
+use App\Models\PaymentActivity;
 use App\Services\CustomerReminders;
 use App\Services\DocumentTermsResolver;
 use App\Services\EstimateToInvoiceConverter;
@@ -216,6 +217,16 @@ class InvoiceController extends Controller
                     ->all(),
             ]),
             'attachments' => $invoice->attachmentsForDisplay(),
+            // Who recorded, edited or deleted a payment, newest first and
+            // capped: the page shows the latest few, not the whole table.
+            'paymentActivity' => $invoice->paymentActivities()
+                ->forOrganization($invoice->organization_id)
+                ->with('organization')
+                ->newestFirst()
+                ->limit(PaymentActivity::SHOWN)
+                ->get()
+                ->map(fn (PaymentActivity $entry): array => $entry->forPage())
+                ->all(),
             // Signed and expiring, so it is minted here rather than built from
             // the ULID in the browser. The lifetime is for the email history,
             // which says how long the links it sent last.
@@ -984,6 +995,46 @@ class InvoiceController extends Controller
         // was typed, and saying why beats a list of field errors.
         $this->assertPayable($payments, $invoice);
 
+        $payments->recordPayment($invoice, $this->validatedPayment($request, $invoice, $payments));
+
+        return back()->with('success', 'Payment recorded.');
+    }
+
+    /**
+     * Correct a recorded payment: amount, TDS, the amount the bank credited,
+     * date, method, reference, notes. The invoice and the currency do not change.
+     *
+     * Open on a void invoice, like deleting, as a correction to a payment
+     * recorded before it was voided; the invoice stays void. Estimates never
+     * take payments, so there is nothing on one to edit.
+     */
+    public function updatePayment(Request $request, Invoice $invoice, Payment $payment, PaymentService $payments): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+
+        // Payment is not org-scoped, so ensure it actually belongs to this invoice.
+        abort_unless($payment->invoice_id === $invoice->id, 404);
+
+        $this->assertEditable($payments, $invoice);
+
+        $payments->updatePayment($payment, $this->validatedPayment($request, $invoice, $payments));
+
+        return back()->with('success', __('messages.notifications.payment_updated'));
+    }
+
+    /**
+     * What recording and editing a payment both accept: the same fields, the
+     * same limits, and the same two refusals, so the two cannot drift apart.
+     *
+     * The TDS refusal goes by the invoice's own TDS (`hasTds()`), not by TDS on
+     * its payments. InvoiceController::update() refuses invoice TDS once a
+     * payment carries it, so an invoice with TDS on a payment has none of its
+     * own, and that payment's TDS stays editable.
+     *
+     * @return array{amount: int, tds_amount: int, tds_section: ?string, received_amount: ?int, payment_date: string, payment_method: ?string, reference: ?string, notes: ?string}
+     */
+    private function validatedPayment(Request $request, Invoice $invoice, PaymentService $payments): array
+    {
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:0'],
             'tds_amount' => ['nullable', 'integer', 'min:0'],
@@ -1018,8 +1069,8 @@ class InvoiceController extends Controller
             throw ValidationException::withMessages(['received_amount' => $e->getMessage()]);
         }
 
-        $payments->recordPayment($invoice, [
-            'amount' => $validated['amount'],
+        return [
+            'amount' => (int) $validated['amount'],
             'tds_amount' => $tdsAmount,
             'tds_section' => $validated['tds_section'] ?? null,
             'received_amount' => $receivedAmount,
@@ -1027,9 +1078,7 @@ class InvoiceController extends Controller
             'payment_method' => $validated['payment_method'] ?? null,
             'reference' => $validated['reference'] ?? null,
             'notes' => $validated['notes'] ?? null,
-        ]);
-
-        return back()->with('success', 'Payment recorded.');
+        ];
     }
 
     /**
@@ -1054,6 +1103,16 @@ class InvoiceController extends Controller
     {
         try {
             $payments->assertPayable($invoice);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
+    }
+
+    /** The same, for an edit. */
+    private function assertEditable(PaymentService $payments, Invoice $invoice): void
+    {
+        try {
+            $payments->assertEditable($invoice);
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
         }

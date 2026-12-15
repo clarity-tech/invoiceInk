@@ -179,6 +179,7 @@ Route::middleware([
         Route::post('/invoices/{invoice}/email-warm-up', [EmailWorkerWarmUpController::class, 'store'])->middleware('throttle:20,1')->name('invoices.email-warm-up');
         Route::post('/invoices/{invoice}/email-draft', [InvoiceEmailDraftController::class, 'store'])->middleware('throttle:email-drafts')->name('invoices.email-draft');
         Route::post('/invoices/{invoice}/payments', [InvoiceController::class, 'recordPayment'])->name('invoices.payments.store');
+        Route::put('/invoices/{invoice}/payments/{payment}', [InvoiceController::class, 'updatePayment'])->name('invoices.payments.update');
         Route::delete('/invoices/{invoice}/payments/{payment}', [InvoiceController::class, 'deletePayment'])->name('invoices.payments.destroy');
 
         // Numbering series management (managed via Organization edit; CRUD routes only)

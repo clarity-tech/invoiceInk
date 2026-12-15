@@ -82,6 +82,7 @@ function mountShow(invoiceOverrides = {}) {
             countryNames: {},
             emailSending: false,
             acceptsPayments: true,
+            paymentActivity: [],
         },
         global: {
             stubs: {

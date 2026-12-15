@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { formatDate, useFormatDate } from '@/composables/useFormatDate';
+import {
+    formatDate,
+    formatDateTime,
+    useFormatDate,
+} from '@/composables/useFormatDate';
 
 describe('formatDate', () => {
     it('formats a valid date string to DD Mon YYYY', () => {
@@ -27,6 +31,27 @@ describe('formatDate', () => {
     it('handles date-only strings', () => {
         const result = formatDate('2025-12-25');
         expect(result).toMatch(/25.*Dec.*2025/);
+    });
+});
+
+describe('formatDateTime', () => {
+    it('gives the day and the minute', () => {
+        expect(formatDateTime('2026-12-11T09:30:00.000000Z')).toMatch(
+            /Dec 2026, \d{2}:\d{2}/,
+        );
+    });
+
+    it('writes the day the way formatDate does', () => {
+        expect(formatDateTime('2026-12-11T09:30:00.000000Z')).toContain(
+            formatDate('2026-12-11T09:30:00.000000Z'),
+        );
+    });
+
+    it('gives nothing, not a dash, for nothing or for something that is not a date', () => {
+        expect(formatDateTime(null)).toBe('');
+        expect(formatDateTime(undefined)).toBe('');
+        expect(formatDateTime('')).toBe('');
+        expect(formatDateTime('not a date')).toBe('');
     });
 });
 

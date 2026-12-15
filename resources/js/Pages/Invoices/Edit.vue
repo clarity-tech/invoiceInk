@@ -8,6 +8,7 @@ import InvoiceForm from '@/Components/Invoice/InvoiceForm.vue';
 import PaymentModal from '@/Components/Invoice/PaymentModal.vue';
 import PaymentReceivedNote from '@/Components/Invoice/PaymentReceivedNote.vue';
 import PaymentsReceivedSummary from '@/Components/Invoice/PaymentsReceivedSummary.vue';
+import PaymentTimes from '@/Components/Invoice/PaymentTimes.vue';
 import RemindAction from '@/Components/Invoice/RemindAction.vue';
 import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import {
@@ -88,6 +89,22 @@ const { sending: emailSending } = useEmailSendProgress({
 });
 
 const showPaymentModal = ref(false);
+/** The payment the dialog edits; null when it records a new one. */
+const editingPayment = ref<Payment | null>(null);
+
+function recordPayment() {
+    editingPayment.value = null;
+    showPaymentModal.value = true;
+}
+
+/**
+ * Not gated on acceptsPayments: a paid or void invoice takes no new payment,
+ * but a mistake in one it already has still needs correcting.
+ */
+function editPayment(payment: Payment) {
+    editingPayment.value = payment;
+    showPaymentModal.value = true;
+}
 
 const confirmingPaymentDelete = ref(false);
 const paymentToDelete = ref<number | null>(null);
@@ -260,7 +277,7 @@ function deletePayment() {
                                 v-if="acceptsPayments && balanceDue > 0"
                                 variant="outline"
                                 size="sm"
-                                @click="showPaymentModal = true"
+                                @click="recordPayment"
                             >
                                 <Plus />
                                 Record Payment
@@ -355,6 +372,7 @@ function deletePayment() {
                                             {{ methodOf(payment) }} ·
                                             {{ payment.reference ?? '—' }}
                                         </div>
+                                        <PaymentTimes :payment="payment" />
                                     </TableCell>
                                     <TableCell
                                         class="text-muted-foreground max-sm:hidden"
@@ -397,16 +415,37 @@ function deletePayment() {
                                         </div>
                                     </TableCell>
                                     <TableCell class="text-right">
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            class="text-muted-foreground hover:text-destructive"
-                                            @click="
-                                                confirmDeletePayment(payment.id)
-                                            "
+                                        <!--
+                                            Stacked below 640px: side by side
+                                            they would widen the actions
+                                            column past what the date and
+                                            amount leave on a phone, and the
+                                            table would scroll sideways.
+                                        -->
+                                        <div
+                                            class="flex flex-col items-end sm:flex-row sm:justify-end"
                                         >
-                                            Delete
-                                        </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                class="text-muted-foreground"
+                                                @click="editPayment(payment)"
+                                            >
+                                                Edit
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                class="text-muted-foreground hover:text-destructive"
+                                                @click="
+                                                    confirmDeletePayment(
+                                                        payment.id,
+                                                    )
+                                                "
+                                            >
+                                                Delete
+                                            </Button>
+                                        </div>
                                     </TableCell>
                                 </TableRow>
                             </TableBody>
@@ -431,6 +470,7 @@ function deletePayment() {
             :invoice="invoice"
             :tds-applies="tdsApplies"
             :tds-presets="tdsPresets"
+            :payment="editingPayment"
             @close="showPaymentModal = false"
         />
 
