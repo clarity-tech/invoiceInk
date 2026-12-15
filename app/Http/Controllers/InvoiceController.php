@@ -988,6 +988,9 @@ class InvoiceController extends Controller
             'amount' => ['required', 'integer', 'min:0'],
             'tds_amount' => ['nullable', 'integer', 'min:0'],
             'tds_section' => ['nullable', 'string', 'max:20'],
+            // What the bank credited, in the organization's currency. Whether
+            // this invoice can take one is the service's rule, below.
+            'received_amount' => ['nullable', 'integer'],
             'payment_date' => ['required', 'date'],
             'payment_method' => ['nullable', 'string', 'max:100'],
             'reference' => ['nullable', 'string', 'max:255'],
@@ -995,6 +998,7 @@ class InvoiceController extends Controller
         ]);
 
         $tdsAmount = (int) ($validated['tds_amount'] ?? 0);
+        $receivedAmount = isset($validated['received_amount']) ? (int) $validated['received_amount'] : null;
 
         if ($tdsAmount > 0 && $invoice->hasTds()) {
             throw ValidationException::withMessages([
@@ -1008,10 +1012,17 @@ class InvoiceController extends Controller
             ]);
         }
 
+        try {
+            $payments->assertReceivedAmount($invoice, (int) $validated['amount'], $receivedAmount);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['received_amount' => $e->getMessage()]);
+        }
+
         $payments->recordPayment($invoice, [
             'amount' => $validated['amount'],
             'tds_amount' => $tdsAmount,
             'tds_section' => $validated['tds_section'] ?? null,
+            'received_amount' => $receivedAmount,
             'payment_date' => $validated['payment_date'],
             'payment_method' => $validated['payment_method'] ?? null,
             'reference' => $validated['reference'] ?? null,

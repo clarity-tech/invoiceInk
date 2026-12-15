@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import PaymentReceivedAmount from '@/Components/Invoice/PaymentReceivedAmount.vue';
 import { formatMoney } from '@/composables/useFormatMoney';
 import type { Invoice, TdsPreset } from '@/types';
 
@@ -35,6 +36,7 @@ const form = useForm({
     amount: 0,
     tds_amount: 0,
     tds_section: '',
+    received_amount: null as number | null,
     payment_date: new Date().toISOString().split('T')[0],
     payment_method: '',
     reference: '',
@@ -116,6 +118,7 @@ watch(
             form.amount = balanceDue.value;
             form.tds_amount = 0;
             form.tds_section = '';
+            form.received_amount = null;
             amountEdited.value = false;
             form.payment_date = new Date().toISOString().split('T')[0];
             form.payment_method = '';
@@ -241,6 +244,14 @@ function fmt(amount: number): string {
                         {{ form.errors.amount }}
                     </p>
                 </div>
+
+                <!-- What the bank credited, on an invoice in another currency -->
+                <PaymentReceivedAmount
+                    v-model="form.received_amount"
+                    :invoice="invoice"
+                    :amount="form.amount"
+                    :error="form.errors.received_amount"
+                />
 
                 <!-- TDS withheld by the customer -->
                 <div v-if="tdsApplies" class="mb-4">

@@ -9,6 +9,7 @@ use App\Enums\IndianState;
 use App\Enums\InvoiceStatus;
 use App\Models\Scopes\OrganizationScope;
 use App\Support\EmailRecipients;
+use App\ValueObjects\PaymentValuation;
 use App\ValueObjects\ShareLink;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
@@ -489,6 +490,109 @@ class Invoice extends Model implements HasMedia
     public function settledByPayments(): int
     {
         return (int) $this->payments()->sum(DB::raw('amount + tds_amount'));
+    }
+
+    /**
+     * Whether this invoice is in a currency other than the organization's own,
+     * the case where the bank converts what the customer pays and the amount
+     * it credits can differ from the invoice's value at its issue-date rate.
+     * False when either currency is unknown.
+     */
+    public function isForeignCurrency(): bool
+    {
+        $home = $this->organization?->currency;
+
+        return $home !== null && $this->currency !== null && $this->currency !== $home;
+    }
+
+    /**
+     * The stored exchange rate in micro-units (ExchangeRateCast::SCALE = 1.0):
+     * units of the organization's currency per one unit of the invoice's, as
+     * of the issue date. The integer the column holds, not the "82.500000"
+     * string the cast presents, so arithmetic on it is exact.
+     */
+    public function exchangeRateMicro(): int
+    {
+        return (int) ($this->getAttributes()['exchange_rate'] ?? ExchangeRateCast::SCALE);
+    }
+
+    /**
+     * Whether the stored rate is a real one to hold a payment against.
+     *
+     * A rate of exactly 1.0 on an invoice in another currency is the
+     * placeholder invoices were given while the rate feed was failing (see
+     * ExchangeRateService), not a rate any pair of supported currencies has.
+     * Against it every payment would show a huge false gain, so the
+     * comparison is withheld; what the bank credited is still shown.
+     */
+    public function hasComparableExchangeRate(): bool
+    {
+        return $this->isForeignCurrency() && $this->exchangeRateMicro() !== ExchangeRateCast::SCALE;
+    }
+
+    /**
+     * An amount in this invoice's currency, in the organization's currency at
+     * the invoice's stored rate, both in minor units.
+     *
+     * Integer arithmetic, rounded half up (what `round()` does for the
+     * positive amounts payments are). The amount is split at the rate's scale
+     * so the product never overflows: 8,000.00 USD at 82.50 is 800000 x
+     * 82500000 / 1000000 = 66000000, ₹6,60,000.00, whatever the size of the
+     * amount, instead of passing through a figure 1,000,000 times larger.
+     * Only for amounts of zero or more.
+     */
+    public function toOrganizationCurrency(int $minorUnits): int
+    {
+        $scale = ExchangeRateCast::SCALE;
+        $rate = $this->exchangeRateMicro();
+
+        return intdiv($minorUnits, $scale) * $rate
+            + intdiv(($minorUnits % $scale) * $rate + intdiv($scale, 2), $scale);
+    }
+
+    /**
+     * The cash payments on this invoice in the organization's currency: what
+     * the bank credited where that was recorded, and the cash at the
+     * invoice's rate where it was not, with the gain or loss against the
+     * issue-date value. Each payment is rounded on its own, then summed, so
+     * the total is the sum of the figures the rows show.
+     *
+     * Where the invoice has no rate to compare with (see
+     * hasComparableExchangeRate()) a payment with nothing recorded cannot be
+     * valued: the stand-in would be the 1.0 placeholder, which counts USD
+     * 5,000.00 as 5,000.00 rupees. It is counted as unrecorded and adds
+     * nothing, and `atIssueRate` is left at zero.
+     *
+     * A payment of TDS alone has no cash and is skipped, neither recorded nor
+     * missing.
+     */
+    public function paymentValuation(): PaymentValuation
+    {
+        $comparable = $this->hasComparableExchangeRate();
+        $received = 0;
+        $atIssueRate = 0;
+        $recorded = 0;
+        $unrecorded = 0;
+
+        foreach ($this->payments as $payment) {
+            if ((int) $payment->amount <= 0) {
+                continue;
+            }
+
+            $payment->hasReceivedAmount() ? $recorded++ : $unrecorded++;
+
+            if ($payment->hasReceivedAmount()) {
+                $received += $payment->received_amount;
+            } elseif ($comparable) {
+                $received += $payment->valueAtIssueRate($this);
+            }
+
+            if ($comparable) {
+                $atIssueRate += $payment->valueAtIssueRate($this);
+            }
+        }
+
+        return new PaymentValuation($received, $atIssueRate, $recorded, $unrecorded, $comparable);
     }
 
     /**
