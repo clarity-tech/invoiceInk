@@ -49,8 +49,10 @@ it('says so when the KPI totals were converted from another currency', function 
         $organization
     );
 
+    // Sent, not the helper's default draft: a draft has not been billed, so it
+    // is not part of what the period invoiced and the card has no row for it.
     createInvoiceWithItems(
-        ['currency' => 'AED', 'issued_at' => now(), 'due_at' => now()->subWeek()],
+        ['status' => 'sent', 'currency' => 'AED', 'issued_at' => now(), 'due_at' => now()->subWeek()],
         null,
         $organization,
         $customer

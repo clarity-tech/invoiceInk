@@ -47,7 +47,9 @@ function makeStats(overrides = {}) {
         invoice_count: 10,
         paid_count: 6,
         overdue_count: 2,
-        collection_rate: 60,
+        overdue_amount: 4500000,
+        payment_count: 3,
+        owed_in_other_currency: false,
         currency: 'INR' as const,
         ...overrides,
     };
@@ -185,6 +187,19 @@ describe('Dashboard', () => {
             expect(wrapper.text()).toContain('≈');
         });
 
+        // Outstanding spans every period, so the period's own currencies can
+        // be all rupees while what is owed was converted from dirhams.
+        it('marks the totals as approximate when what is owed was converted, whatever the period holds', () => {
+            const wrapper = mountComponent({
+                stats: makeStats({ owed_in_other_currency: true }),
+                currencyBreakdown: [],
+            });
+
+            expect(wrapper.text()).toContain('≈');
+            // The card lists the period's currencies, and there are none.
+            expect(wrapper.text()).not.toContain('Original Curren');
+        });
+
         it('stays silent when every invoice is already in the base currency', () => {
             const wrapper = mountComponent({
                 currencyBreakdown: [
@@ -224,11 +239,10 @@ describe('Dashboard', () => {
     });
 
     describe('figures that ignore the period selector', () => {
-        // `Customer::count()` and the `overdue()` scope are not date-filtered.
-        it('marks the overdue count and customer total as all-time', () => {
+        // `Customer::count()` is not date-filtered.
+        it('marks the customer total as all-time', () => {
             const wrapper = mountComponent({ period: 'this_month' });
 
-            expect(wrapper.text()).toContain('all time');
             expect(wrapper.text()).toContain('(all time)');
         });
 
@@ -237,6 +251,17 @@ describe('Dashboard', () => {
 
             expect(wrapper.text()).not.toContain('all time');
         });
+
+        // Outstanding and Overdue are what is owed now, so they read the
+        // same under every period, including All Time.
+        it.each(['this_month', 'last_month', 'all_time'])(
+            'labels Outstanding as now under %s',
+            (period) => {
+                const wrapper = mountComponent({ period });
+
+                expect(wrapper.text()).toContain('Outstanding (now)');
+            },
+        );
     });
 
     it('renders organization name', () => {
@@ -262,14 +287,31 @@ describe('Dashboard', () => {
         expect(wrapper.text()).toContain('10 invoices');
     });
 
-    it('shows collection rate', () => {
+    it('shows how many payments make up Collected', () => {
         const wrapper = mountComponent();
-        expect(wrapper.text()).toContain('60% collection rate');
+        expect(wrapper.text()).toContain('3 payments');
     });
 
-    it('shows overdue count', () => {
+    it('says "payment" for a single one', () => {
+        const wrapper = mountComponent({
+            stats: makeStats({ payment_count: 1 }),
+        });
+        expect(wrapper.text()).toContain('1 payment');
+        expect(wrapper.text()).not.toContain('1 payments');
+    });
+
+    it('shows overdue count with the amount it adds up to', () => {
         const wrapper = mountComponent();
         expect(wrapper.text()).toContain('2 overdue');
+        expect(wrapper.text()).toContain('₹45,000.00');
+    });
+
+    it('shows no overdue amount when nothing is overdue', () => {
+        const wrapper = mountComponent({
+            stats: makeStats({ overdue_count: 0, overdue_amount: 0 }),
+        });
+        expect(wrapper.text()).toContain('0 overdue');
+        expect(wrapper.text()).not.toContain('₹45,000.00');
     });
 
     it('shows customer count', () => {
