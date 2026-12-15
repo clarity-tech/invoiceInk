@@ -355,12 +355,21 @@ it('keeps the save bar whole on a 320px phone', function () {
 it('shows each payment\'s amount on a phone without scrolling sideways', function () {
     [$user, $invoice] = editLayoutFixture('invoice-edit-phone-payments@example.test');
 
+    // The tallest case: under the date, one payment says when it was recorded
+    // and when it was edited, so the date column has two more lines to fit.
+    Payment::query()->where('reference', 'NEFT/2026/88213')->update([
+        'created_at' => now()->subDays(30),
+        'updated_at' => now()->subHours(2),
+    ]);
+
     $this->actingAs($user);
 
     visit("/invoices/{$invoice->id}/edit")
         ->on()->mobile()->inLightMode()
         ->assertNoJavaScriptErrors()
         ->assertSee('NEFT/2026/88213')
+        ->assertSee('Recorded last month')
+        ->assertSee('Edited 2 hours ago')
         ->assertScript(
             "function() {
                 const table = [...document.querySelectorAll('table')].find(t => t.textContent.includes('NEFT/2026/88213'));
