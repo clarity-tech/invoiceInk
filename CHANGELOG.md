@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.39.2](https://github.com/clarity-tech/invoiceInk/compare/v1.39.1...v1.39.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** bump the composer-runtime group with 4 updates ([b616709](https://github.com/clarity-tech/invoiceInk/commit/b6167098f883ff81df40125016d127b9039357ed))
+
 ## [1.39.1](https://github.com/clarity-tech/invoiceInk/compare/v1.39.0...v1.39.1) (2026-12-11)
 
 
