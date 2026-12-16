@@ -7,6 +7,7 @@ import {
     makeTaxOption,
     makeNumberingSeries,
     makePayment,
+    makeOrganization,
 } from '../../helpers';
 
 const { mockRouterDelete } = vi.hoisted(() => ({
@@ -392,6 +393,87 @@ describe('Invoices/Edit', () => {
             });
 
             expect(wrapper.text()).not.toContain('Record Payment');
+        });
+    });
+    // A USD invoice raised at 82.50 by a seller whose own currency is INR.
+    describe('payments on an invoice in another currency', () => {
+        function usdInvoice(payments: ReturnType<typeof makePayment>[]) {
+            return makeInvoice({
+                currency: 'USD',
+                exchange_rate: '82.500000' as unknown as number,
+                total: 800000,
+                amount_paid: 800000,
+                organization: makeOrganization({ currency: 'INR' }),
+                payments,
+            });
+        }
+
+        it('shows what each payment credited, at what rate, and the exchange gain so far', () => {
+            const wrapper = mountComponent({
+                invoice: usdInvoice([
+                    makePayment({
+                        id: 1,
+                        currency: 'USD',
+                        amount: 300000,
+                        received_amount: 24930000,
+                    }),
+                    makePayment({
+                        id: 2,
+                        currency: 'USD',
+                        amount: 500000,
+                        received_amount: 41500000,
+                    }),
+                ]),
+            });
+
+            const notes = wrapper.findAll(
+                '[data-testid="payment-received-note"]',
+            );
+            expect(notes).toHaveLength(2);
+            expect(notes[0].text()).toContain('₹2,49,300.00 @ 83.10');
+            expect(notes[1].text()).toContain('₹4,15,000.00 @ 83.00');
+
+            const summary = wrapper.get(
+                '[data-testid="payments-received-summary"]',
+            );
+            expect(summary.text()).toContain('₹6,64,300.00');
+            expect(summary.text()).toContain('+₹4,300.00');
+        });
+
+        it('says nothing more about payments with no amount credited recorded', () => {
+            const wrapper = mountComponent({
+                invoice: usdInvoice([
+                    makePayment({ currency: 'USD', amount: 800000 }),
+                ]),
+            });
+
+            expect(
+                wrapper.find('[data-testid="payment-received-note"]').exists(),
+            ).toBe(false);
+            expect(
+                wrapper
+                    .find('[data-testid="payments-received-summary"]')
+                    .exists(),
+            ).toBe(false);
+        });
+
+        it("adds nothing for an invoice in the organization's own currency", () => {
+            const wrapper = mountComponent({
+                invoice: makeInvoice({
+                    currency: 'INR',
+                    organization: makeOrganization({ currency: 'INR' }),
+                    payments: [makePayment({ received_amount: 5000000 })],
+                }),
+            });
+
+            expect(
+                wrapper.find('[data-testid="payment-received-note"]').exists(),
+            ).toBe(false);
+            expect(
+                wrapper
+                    .find('[data-testid="payments-received-summary"]')
+                    .exists(),
+            ).toBe(false);
         });
     });
 });
