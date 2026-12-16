@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.40.0](https://github.com/clarity-tech/invoiceInk/compare/v1.39.2...v1.40.0) (2026-12-16)
+
+
+### Features
+
+* record the amount the bank credited for a foreign-currency payment ([#211](https://github.com/clarity-tech/invoiceInk/issues/211)) ([5301c7a](https://github.com/clarity-tech/invoiceInk/commit/5301c7a06ead525bc084ed8b75bd2080ed9a31cd))
+
+
+### Bug Fixes
+
+* dashboard figures match what their labels say ([#198](https://github.com/clarity-tech/invoiceInk/issues/198)) ([367f6c0](https://github.com/clarity-tech/invoiceInk/commit/367f6c0ffd27c781820b7a4922e39921164bc718))
+* **deps:** bump @types/node ([205bac4](https://github.com/clarity-tech/invoiceInk/commit/205bac4e28e45528827f092a8de5820ae8f5904b))
+
 ## [1.39.2](https://github.com/clarity-tech/invoiceInk/compare/v1.39.1...v1.39.2) (2026-12-15)
 
 
