@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.41.0](https://github.com/clarity-tech/invoiceInk/compare/v1.40.0...v1.41.0) (2026-12-17)
+
+
+### Features
+
+* edit a recorded payment, and keep an audit trail of payment changes ([8013479](https://github.com/clarity-tech/invoiceInk/commit/801347951f1b5c652cad06fb9b177b0d34cd3940))
+
 ## [1.40.0](https://github.com/clarity-tech/invoiceInk/compare/v1.39.2...v1.40.0) (2026-12-16)
 
 
