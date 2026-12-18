@@ -2,22 +2,23 @@
 import { Link, usePage, router } from '@inertiajs/vue3';
 import { FileText, House, Menu, Plus, Users } from 'lucide-vue-next';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+import AppearanceSwitch from '@/Components/AppearanceSwitch.vue';
+import AppearanceToggle from '@/Components/AppearanceToggle.vue';
+import AppLogo from '@/Components/AppLogo.vue';
+import InkyLauncher from '@/Components/Inky/InkyLauncher.vue';
+import { usePermissions } from '@/composables/usePermissions';
 import { dashboard, logout } from '@/routes';
+import { update as switchTeam } from '@/routes/current-team';
 import { index as customersIndex } from '@/routes/customers';
 import { create as estimatesCreate } from '@/routes/estimates';
 import {
     create as invoicesCreate,
     index as invoicesIndex,
 } from '@/routes/invoices';
-import { index as settingsIndex } from '@/routes/settings';
 import { index as organizationsIndex } from '@/routes/organizations';
-import { create as teamsCreate } from '@/routes/teams';
-import { update as switchTeam } from '@/routes/current-team';
 import { show as profileShow } from '@/routes/profile';
-import { usePermissions } from '@/composables/usePermissions';
-import AppearanceSwitch from '@/Components/AppearanceSwitch.vue';
-import AppearanceToggle from '@/Components/AppearanceToggle.vue';
-import AppLogo from '@/Components/AppLogo.vue';
+import { index as settingsIndex } from '@/routes/settings';
+import { create as teamsCreate } from '@/routes/teams';
 
 interface TeamSummary {
     id: number;
@@ -49,9 +50,13 @@ const auth = computed(
                 id: number;
                 name: string;
                 company_name: string | null;
+                /** AI is on for the organization and a key is set. */
+                ai?: boolean;
             } | null;
         },
 );
+
+const inkyAvailable = computed(() => auth.value.currentTeam?.ai === true);
 
 const teams = computed<TeamSummary[]>(() => auth.value.user?.all_teams ?? []);
 const hasMultipleTeams = computed(() => teams.value.length > 1);
@@ -69,9 +74,11 @@ function isCurrentPath(path: string): boolean {
 
 function selectTeam(teamId: number) {
     showUserDropdown.value = false;
+
     if (auth.value.currentTeam?.id === teamId) {
         return;
     }
+
     router.put(
         switchTeam.url(),
         { team_id: teamId },
@@ -264,6 +271,11 @@ onUnmounted(() => {
 
                 <!-- Right side -->
                 <div class="hidden md:ml-4 md:flex md:items-center lg:ml-6">
+                    <InkyLauncher
+                        v-if="inkyAvailable"
+                        variant="nav"
+                        class="mr-2 lg:mr-3"
+                    />
                     <AppearanceSwitch />
                     <div
                         class="relative ml-2 shrink-0 lg:ml-3"
@@ -647,6 +659,16 @@ onUnmounted(() => {
             data-tab-bar
             class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
         >
+            <!--
+                Inky's button for phones, riding on the bar: it hides with it
+                when the keyboard is up, and a page with its own bar along the
+                bottom (the invoice form) has neither.
+            -->
+            <InkyLauncher
+                v-if="inkyAvailable"
+                variant="floating"
+                class="absolute right-4 bottom-full mb-3"
+            />
             <div
                 class="mx-auto grid h-16 max-w-md"
                 :class="can('create') ? 'grid-cols-5' : 'grid-cols-4'"

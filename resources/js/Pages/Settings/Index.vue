@@ -78,9 +78,13 @@ function toggleAi(): void {
                         </div>
                         <p class="mt-1 text-sm text-muted-foreground">
                             Draft invoices and estimates from a message or file,
-                            write emails and suggest tax codes. What you use it
-                            with is sent to an AI service; nothing is saved or
-                            sent until someone reviews it.
+                            write emails, suggest tax codes, and ask Inky about
+                            your invoices. What you use it with is sent to an AI
+                            service. Drafts and emails are only saved or sent
+                            once someone reviews them. Inky only reads, and
+                            swaps customer names, contacts, email addresses and
+                            phone numbers for placeholders before anything is
+                            sent.
                         </p>
                         <p
                             v-if="!ai.configured"
