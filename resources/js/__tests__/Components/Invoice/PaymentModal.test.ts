@@ -1,13 +1,18 @@
 import { mount } from '@vue/test-utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { defineComponent, h } from 'vue';
 import { makeInvoice, makeOrganization, makePayment } from '../../helpers';
 
 const mockPost = vi.fn();
 const mockPut = vi.fn();
 const mockClearErrors = vi.fn();
 let formState: Record<string, unknown> = {};
+let aiOn = false;
 
 vi.mock('@inertiajs/vue3', () => ({
+    usePage: () => ({
+        props: { auth: { currentTeam: { id: 1, ai: aiOn } } },
+    }),
     useForm: (initial: Record<string, unknown>) => {
         formState = { ...initial };
         return new Proxy(formState, {
@@ -55,6 +60,7 @@ const defaultInvoice = makeInvoice({
 describe('PaymentModal', () => {
     beforeEach(() => {
         formState = {};
+        aiOn = false;
         vi.clearAllMocks();
     });
 
@@ -613,6 +619,122 @@ describe('PaymentModal', () => {
                 '/invoices/42/payments',
                 expect.any(Object),
             );
+        });
+    });
+
+    describe('filling the form from a document', () => {
+        const suggestion = {
+            amount: 6000000,
+            tds_amount: 100000,
+            tds_section: '194J',
+            payment_date: '2026-12-05',
+            payment_method: 'bank_transfer',
+            reference: 'UTR9001',
+            notes: 'NEFT-NORTHWIND-INV 26001',
+        };
+
+        // Stands in for the section, which has its own tests: it only says
+        // what it read.
+        const DocumentStub = defineComponent({
+            emits: ['apply'],
+            setup:
+                (_, { emit }) =>
+                () =>
+                    h('button', {
+                        'data-testid': 'document-stub',
+                        onClick: () => emit('apply', suggestion),
+                    }),
+        });
+
+        async function openModal(props: Record<string, unknown> = {}) {
+            const wrapper = mount(PaymentModal, {
+                props: {
+                    show: false,
+                    invoice: defaultInvoice,
+                    tdsApplies: true,
+                    ...props,
+                },
+                global: { stubs: { PaymentFromDocument: DocumentStub } },
+            });
+            await wrapper.setProps({ show: true });
+
+            return wrapper;
+        }
+
+        it('is offered only when AI is on for the organization', async () => {
+            expect(
+                (await openModal())
+                    .find('[data-testid="document-stub"]')
+                    .exists(),
+            ).toBe(false);
+
+            aiOn = true;
+
+            expect(
+                (await openModal())
+                    .find('[data-testid="document-stub"]')
+                    .exists(),
+            ).toBe(true);
+        });
+
+        it('puts what it read in the form, and a later TDS change leaves the amount alone', async () => {
+            aiOn = true;
+            const wrapper = await openModal();
+
+            await wrapper
+                .find('[data-testid="document-stub"]')
+                .trigger('click');
+
+            expect(formState).toMatchObject({
+                amount: 6000000,
+                tds_amount: 100000,
+                tds_section: '194J',
+                payment_date: '2026-12-05',
+                payment_method: 'bank_transfer',
+                reference: 'UTR9001',
+                notes: 'NEFT-NORTHWIND-INV 26001',
+            });
+
+            await wrapper.find('#payment-tds-amount').setValue('500');
+
+            expect(formState.tds_amount).toBe(50000);
+            expect(formState.amount).toBe(6000000);
+        });
+
+        it('leaves out TDS where the dialog does not offer it', async () => {
+            aiOn = true;
+            const wrapper = await openModal({ tdsApplies: false });
+
+            await wrapper
+                .find('[data-testid="document-stub"]')
+                .trigger('click');
+
+            expect(formState.tds_amount).toBe(0);
+            expect(formState.tds_section).toBe('');
+            expect(formState.amount).toBe(6000000);
+        });
+
+        it('fills a payment being edited too, and keeps the amount received', async () => {
+            aiOn = true;
+            const wrapper = await openModal({
+                tdsApplies: false,
+                payment: makePayment({
+                    id: 9,
+                    amount: 100000,
+                    tds_amount: 0,
+                    received_amount: 66440000,
+                }),
+            });
+
+            await wrapper
+                .find('[data-testid="document-stub"]')
+                .trigger('click');
+
+            expect(formState.amount).toBe(6000000);
+            expect(formState.reference).toBe('UTR9001');
+            // The document says nothing about what the bank credited, so
+            // the figure already on the payment stays.
+            expect(formState.received_amount).toBe(66440000);
         });
     });
 });
