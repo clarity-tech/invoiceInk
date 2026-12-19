@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.42.0](https://github.com/clarity-tech/invoiceInk/compare/v1.41.0...v1.42.0) (2026-12-19)
+
+
+### Features
+
+* Inky, an assistant that answers questions about your invoices ([b6a61a9](https://github.com/clarity-tech/invoiceInk/commit/b6a61a96ffc70f5c45d03b1a524a66f08f48191f))
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the frontend-dev group across 1 directory with 8 updates ([e39efbe](https://github.com/clarity-tech/invoiceInk/commit/e39efbedab85f02c583c9b566baecbea1d1b02eb))
+
 ## [1.41.0](https://github.com/clarity-tech/invoiceInk/compare/v1.40.0...v1.41.0) (2026-12-17)
 
 
