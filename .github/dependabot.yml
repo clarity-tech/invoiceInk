@@ -58,6 +58,12 @@ updates:
       # typescript-eslint supports TypeScript below 6.1, and vue-tsc can't run on 7.
       - dependency-name: typescript
         versions: ['>= 6.1.0']
+      # 1.66 makes `playwright run-server` exit as soon as its stdin closes, and
+      # pest-plugin-browser starts it with none, so every browser test fails
+      # with "has stopped unexpectedly". Lift this once the plugin keeps stdin
+      # open (or Playwright reverts it); package.json pins 1.65.2 until then.
+      - dependency-name: playwright
+        versions: ['1.66.x']
     groups:
       frontend-runtime:
         dependency-type: production
