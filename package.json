@@ -61,7 +61,7 @@
         "@vitejs/plugin-vue": "^6.1.1",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
-        "libphonenumber-js": "^1.13.18",
+        "libphonenumber-js": "^1.13.19",
         "lucide-vue-next": "^1.0.0",
         "tailwind-merge": "^3.7.3",
         "typescript": "6.0.3",
