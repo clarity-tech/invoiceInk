@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.42.1](https://github.com/clarity-tech/invoiceInk/compare/v1.42.0...v1.42.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the frontend-dev group with 3 updates ([238aceb](https://github.com/clarity-tech/invoiceInk/commit/238aceb161b27a871943dc7cdde7bee11e1e4039))
+* **deps-dev:** hold Playwright at 1.65.2, 1.66 breaks the browser tests ([a51d7b3](https://github.com/clarity-tech/invoiceInk/commit/a51d7b3776219cb6f7e984aefea70e2437311d7e)), refs [#225](https://github.com/clarity-tech/invoiceInk/issues/225)
+* **deps:** bump libphonenumber-js ([195ba67](https://github.com/clarity-tech/invoiceInk/commit/195ba67e1451f5a2a47540cf938cbd496d2a30d3))
+
 ## [1.42.0](https://github.com/clarity-tech/invoiceInk/compare/v1.41.0...v1.42.0) (2026-12-19)
 
 
