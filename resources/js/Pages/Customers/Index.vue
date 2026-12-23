@@ -4,13 +4,15 @@ import { Loader2, MessageCircle, Trash2 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import { customerFormDialog } from '@/Components/lazyDialogs';
+import MoneyDisplay from '@/Components/MoneyDisplay.vue';
 import { DropdownMenu, DropdownMenuItem } from '@/Components/ui/dropdown-menu';
 import { useLazyDialog } from '@/composables/useLazyDialog';
 import { formatLocationSummary } from '@/composables/useLocationFormat';
 import { usePermissions } from '@/composables/usePermissions';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { trash } from '@/routes/customers';
-import type { Customer, Contact } from '@/types';
+import { index as invoiceList } from '@/routes/invoices';
+import type { Customer, CustomerOwed, Contact } from '@/types';
 
 const { can } = usePermissions();
 
@@ -20,6 +22,8 @@ const { can } = usePermissions();
  */
 type ListedCustomer = Customer & {
     locations_count: number;
+    /** One entry per currency; empty when they owe nothing. */
+    owed?: CustomerOwed[];
     whatsapp_url?: string | null;
 };
 
@@ -191,6 +195,18 @@ function deleteCustomer() {
         });
 }
 
+/** The invoice list showing exactly the invoices behind an overdue figure. */
+function overdueInvoices(customer: Customer, balance: CustomerOwed): string {
+    return invoiceList.url({
+        query: {
+            type: 'invoice',
+            customer: customer.id,
+            currency: balance.currency,
+            overdue: 1,
+        },
+    });
+}
+
 function primaryEmail(customer: Customer): string {
     return customer.emails?.[0]?.email ?? '';
 }
@@ -339,6 +355,10 @@ function otherLocations(customer: ListedCustomer): string {
                 >
                     <thead class="hidden bg-muted/60 md:table-header-group">
                         <tr>
+                            <!-- Below xl the currency column gives its room
+                                 to what is owed (those amounts carry their
+                                 own symbol), and below lg the location does.
+                                 Both stay on the customer's page. -->
                             <!-- The name is what people scan for, so it
                                  gets the widest column and wraps to two
                                  lines before anything is cut off. Email
@@ -361,14 +381,19 @@ function otherLocations(customer: ListedCustomer): string {
                                 Phone
                             </th>
                             <th
-                                class="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
+                                class="hidden px-4 py-2.5 text-left text-xs font-medium text-muted-foreground xl:table-cell"
                             >
                                 Currency
                             </th>
                             <th
-                                class="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
+                                class="hidden px-4 py-2.5 text-left text-xs font-medium text-muted-foreground lg:table-cell"
                             >
                                 Location
+                            </th>
+                            <th
+                                class="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
+                            >
+                                Owes
                             </th>
                             <th
                                 class="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
@@ -410,7 +435,7 @@ function otherLocations(customer: ListedCustomer): string {
                                     <a
                                         v-if="primaryEmail(customer)"
                                         :href="`mailto:${primaryEmail(customer)}`"
-                                        class="block truncate rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:max-w-40 xl:max-w-60"
+                                        class="block truncate rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:max-w-24 lg:max-w-36 xl:max-w-60"
                                         :title="primaryEmail(customer)"
                                     >
                                         {{ primaryEmail(customer) }}
@@ -473,12 +498,12 @@ function otherLocations(customer: ListedCustomer): string {
                                     </template>
                                 </td>
                                 <td
-                                    class="col-start-2 row-start-2 text-right text-sm whitespace-nowrap text-muted-foreground md:px-4 md:py-4 md:text-left"
+                                    class="col-start-2 row-start-2 text-right text-sm whitespace-nowrap text-muted-foreground md:hidden md:px-4 md:py-4 md:text-left xl:table-cell"
                                 >
                                     {{ customer.currency ?? '-' }}
                                 </td>
                                 <td
-                                    class="col-span-2 row-start-4 min-w-0 text-sm text-muted-foreground md:px-4 md:py-4"
+                                    class="col-span-2 row-start-4 min-w-0 text-sm text-muted-foreground md:hidden md:px-4 md:py-4 lg:table-cell"
                                 >
                                     <div
                                         v-if="primaryLocationSummary(customer)"
@@ -510,6 +535,60 @@ function otherLocations(customer: ListedCustomer): string {
                                     >
                                         {{ otherLocations(customer) }}
                                     </div>
+                                </td>
+                                <!-- Never added across currencies. The
+                                     overdue part is within the figure above
+                                     it, save for a draft past its due date. -->
+                                <td
+                                    class="col-start-2 row-start-3 text-right text-sm whitespace-nowrap tabular-nums md:table-cell md:px-4 md:py-4"
+                                    :class="{ hidden: !customer.owed?.length }"
+                                >
+                                    <div
+                                        v-for="balance in customer.owed"
+                                        :key="balance.currency"
+                                        :data-testid="`owed-${balance.currency}`"
+                                        class="not-first:mt-1.5"
+                                    >
+                                        <div class="text-foreground">
+                                            <!-- A card has no column
+                                                 header to say what the
+                                                 figure is. -->
+                                            <span
+                                                class="mr-1 text-xs text-muted-foreground md:sr-only"
+                                                >Owes</span
+                                            >
+                                            <MoneyDisplay
+                                                :amount="balance.outstanding"
+                                                :currency="balance.currency"
+                                            />
+                                        </div>
+                                        <Link
+                                            v-if="balance.overdue > 0"
+                                            :href="
+                                                overdueInvoices(
+                                                    customer,
+                                                    balance,
+                                                )
+                                            "
+                                            class="rounded-sm text-xs text-destructive underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                        >
+                                            <MoneyDisplay
+                                                :amount="balance.overdue"
+                                                :currency="balance.currency"
+                                            />
+                                            overdue
+                                        </Link>
+                                    </div>
+                                    <template v-if="!customer.owed?.length">
+                                        <span
+                                            class="text-faint-foreground"
+                                            aria-hidden="true"
+                                            >&mdash;</span
+                                        >
+                                        <span class="sr-only"
+                                            >Owes nothing</span
+                                        >
+                                    </template>
                                 </td>
                                 <td
                                     class="col-start-2 row-start-1 text-sm whitespace-nowrap md:px-4 md:py-4"
@@ -549,7 +628,7 @@ function otherLocations(customer: ListedCustomer): string {
                             class="block md:table-row"
                         >
                             <td
-                                colspan="6"
+                                colspan="7"
                                 class="block px-4 py-12 text-center md:table-cell"
                             >
                                 <template v-if="searchQuery">

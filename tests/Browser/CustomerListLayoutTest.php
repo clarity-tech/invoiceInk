@@ -1,8 +1,28 @@
 <?php
 
+use App\Enums\InvoiceStatus;
 use App\Models\Customer;
+use App\Models\Organization;
 use App\Models\User;
 use App\ValueObjects\ContactCollection;
+
+/**
+ * The widest a row's "Owes" cell gets: crore-sized figures, overdue, in two
+ * currencies.
+ */
+function owingALot(Customer $customer, Organization $organization): void
+{
+    foreach (['INR' => 123456789000, 'AED' => 987654300] as $currency => $total) {
+        createInvoiceWithItems([
+            'status' => InvoiceStatus::SENT,
+            'currency' => $currency,
+            'due_at' => today()->subDays(30),
+            'subtotal' => $total,
+            'tax' => 0,
+            'total' => $total,
+        ], [], $organization, $customer);
+    }
+}
 
 /**
  * Visual snapshot + overflow regression guard for the customer list table.
@@ -35,11 +55,12 @@ it('renders the customer list actions without clipping at desktop width', functi
         'setup_completed_at' => now(),
     ], [], $user);
 
-    // Worst case: the longest name, a long email, a real phone (the seeded demo data
-    // uses "-", which understates the width), and a long two-part location summary.
-    createCustomerWithLocation([
+    // Worst case: the longest name, a long email, a mobile (it gets a WhatsApp link
+    // beside it, and the seeded demo data uses "-", which understates the width), a
+    // long two-part location summary and a large balance.
+    $riverbend = createCustomerWithLocation([
         'name' => 'Riverbend Institute of Medical Sciences Limited',
-        'phone' => '+914012345678',
+        'phone' => '+919812345678',
         'phone_country' => 'IN',
         'emails' => new ContactCollection([['name' => 'Accounts Payable', 'email' => 'accounts.payable@riverbend-hospitals.test']]),
     ], [
@@ -47,6 +68,7 @@ it('renders the customer list actions without clipping at desktop width', functi
         'state' => 'Telangana',
         'country' => 'IN',
     ], $org);
+    owingALot($riverbend, $org);
 
     createCustomerWithLocation([
         'name' => 'BRIGHTCARE HEALTH INDIA PRIVATE LIMITED',
@@ -93,12 +115,14 @@ it('renders the customer list actions without clipping at desktop width', functi
         )
         ->screenshot(fullPage: true, filename: 'layout/customer-list-desktop');
 
-    // A small laptop too: below xl, email and location truncate shorter and
-    // the name wraps, so the Actions column still fits without scrolling.
-    $page->resize(1024, 768)
-        ->assertScript(
-            "function() { const el = document.querySelector('.overflow-x-auto'); return el ? (el.scrollWidth - el.clientWidth) <= 1 : false; }",
-        );
+    // A small laptop and a tablet too: the Currency column, then Location, give
+    // way to the balance, so the Actions column still fits without scrolling.
+    foreach ([1024, 768] as $width) {
+        $page->resize($width, 768)
+            ->assertScript(
+                "function() { const el = document.querySelector('.overflow-x-auto'); return el ? (el.scrollWidth - el.clientWidth) <= 1 : false; }",
+            );
+    }
 });
 
 it('reaches the location manager from the listing for a customer with no locations', function () {
@@ -142,8 +166,9 @@ it('lays each customer out as a card on a phone, with nothing scrolled out of re
         'setup_completed_at' => now(),
     ], [], $user);
 
-    // The same worst case as the desktop test: long name, long email, a phone.
-    createCustomerWithLocation([
+    // The same worst case as the desktop test: long name, long email, a phone and a
+    // large balance.
+    $riverbend = createCustomerWithLocation([
         'name' => 'Riverbend Institute of Medical Sciences Limited',
         'phone' => '+914012345678',
         'phone_country' => 'IN',
@@ -153,6 +178,7 @@ it('lays each customer out as a card on a phone, with nothing scrolled out of re
         'state' => 'Telangana',
         'country' => 'IN',
     ], $org);
+    owingALot($riverbend, $org);
 
     // No email and no phone: their cells drop out of the card rather than
     // leaving gaps or a lone "-".
@@ -230,4 +256,39 @@ it('opens the row menu in full on the last row, outside the scrolling table', fu
             ->assertScript($menuIsUncut)
             ->assertNoJavaScriptErrors();
     }
+});
+
+it('opens the overdue invoices behind a figure on the list', function () {
+    $user = User::factory()->withPersonalTeam()->create([
+        'email' => 'customer-list-overdue@example.test',
+    ]);
+
+    $org = createOrganizationWithLocation([
+        'currency' => 'INR',
+        'country_code' => 'IN',
+        'setup_completed_at' => now(),
+    ], [], $user);
+
+    $customer = createCustomerWithLocation(['name' => 'Northwind Traders', 'currency' => 'INR'], [], $org);
+    foreach (['LATE-001' => today()->subDays(10), 'NOTYET-002' => today()->addDays(10)] as $number => $due) {
+        createInvoiceWithItems([
+            'invoice_number' => $number,
+            'status' => InvoiceStatus::SENT,
+            'currency' => 'INR',
+            'due_at' => $due,
+            'subtotal' => 5000000,
+            'tax' => 0,
+            'total' => 5000000,
+        ], [], $org, $customer);
+    }
+
+    $this->actingAs($user);
+
+    visit('/customers')
+        ->assertSee('₹1,00,000.00')
+        ->click('a:has-text("overdue")')
+        ->assertPathIs('/invoices')
+        ->assertSee('LATE-001')
+        ->assertDontSee('NOTYET-002')
+        ->assertNoJavaScriptErrors();
 });
