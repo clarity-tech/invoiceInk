@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type DOMWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent } from 'vue';
 import { DropdownMenu, DropdownMenuItem } from '@/Components/ui/dropdown-menu';
@@ -35,6 +35,27 @@ function mountMenu() {
     const trigger = wrapper.get('[aria-haspopup="menu"]');
 
     return { wrapper, trigger, focusedOnSelect };
+}
+
+/**
+ * Opens the menu with a click, then waits for the clock to move on before the
+ * test presses anything.
+ *
+ * Vue ignores an event at a handler that was attached in the same millisecond
+ * the event was first handled, so a click that renders a handler cannot also
+ * set it off. A key pressed on an item reaches the item's own handler first
+ * and then the menu's, which was attached when the menu opened. Pressed in
+ * the same millisecond, the menu never sees it. No person types that fast,
+ * but a test does, so the keyboard tests below failed now and then.
+ */
+async function openByClick(trigger: Pick<DOMWrapper<Element>, 'trigger'>) {
+    await trigger.trigger('click');
+    await flushPromises();
+
+    const openedAt = Date.now();
+    while (Date.now() === openedAt) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
 }
 
 function menu(): HTMLElement | null {
@@ -170,8 +191,7 @@ describe('DropdownMenu', () => {
 
     it('moves between items with the arrows, Home and End, wrapping', async () => {
         const { wrapper, trigger } = mountMenu();
-        await trigger.trigger('click');
-        await flushPromises();
+        await openByClick(trigger);
         const [first, last] = items();
 
         press(first, 'ArrowDown');
@@ -194,8 +214,7 @@ describe('DropdownMenu', () => {
 
     it('closes on Escape and returns focus to the trigger', async () => {
         const { wrapper, trigger } = mountMenu();
-        await trigger.trigger('click');
-        await flushPromises();
+        await openByClick(trigger);
 
         press(items()[0], 'Escape');
         await flushPromises();
@@ -209,8 +228,7 @@ describe('DropdownMenu', () => {
 
     it('closes on Tab from the trigger, leaving the browser to move on', async () => {
         const { wrapper, trigger } = mountMenu();
-        await trigger.trigger('click');
-        await flushPromises();
+        await openByClick(trigger);
 
         // Not prevented: the browser's Tab then carries focus from the
         // trigger to the next control instead of to the end of the page,
