@@ -4,6 +4,8 @@ use App\Enums\InvoiceStatus;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Organization;
+use App\Services\CustomerAccount;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -52,6 +54,24 @@ function accountInvoice(Customer $customer, int $total, array $attributes = [], 
     }
 
     return $invoice;
+}
+
+/**
+ * What the customer list says each customer owes, by name.
+ *
+ * @return array<string, list<array<string, mixed>>>
+ */
+function listedOwed(): array
+{
+    $owed = [];
+
+    test()->get(route('customers.index'))->assertInertia(function (Assert $page) use (&$owed) {
+        foreach ($page->toArray()['props']['customers']['data'] as $row) {
+            $owed[$row['name']] = $row['owed'];
+        }
+    });
+
+    return $owed;
 }
 
 beforeEach(function () {
@@ -179,6 +199,99 @@ describe('the balance', function () {
         $this->actingAs($organization->owner)
             ->get(route('customers.show', $theirs))
             ->assertNotFound();
+    });
+});
+
+describe('the customer list', function () {
+    it('shows what each customer owes and has overdue, per currency, their own first', function () {
+        $organization = accountOrganization();
+        $northwind = accountCustomer($organization);
+        $lakeside = accountCustomer($organization, 'Lakeside Clinic');
+
+        accountInvoice($northwind, 30000, ['currency' => 'AED', 'due_at' => '2026-11-20']);
+        accountInvoice($northwind, 11800, ['due_at' => '2026-12-25']);
+        accountInvoice($northwind, 50000, ['due_at' => '2026-11-20'], [
+            ['amount' => 20000, 'payment_date' => '2026-11-01'],
+        ]);
+        // None of these is owed.
+        accountInvoice($northwind, 70000, ['status' => InvoiceStatus::VOID, 'due_at' => '2026-11-20']);
+        accountInvoice($northwind, 80000, ['type' => 'estimate', 'due_at' => '2026-11-20']);
+        accountInvoice($lakeside, 4000, ['due_at' => '2026-12-25']);
+
+        $this->actingAs($organization->owner);
+
+        expect(listedOwed())->toEqual([
+            'Northwind Traders' => [
+                ['currency' => 'INR', 'outstanding' => 41800, 'overdue' => 30000],
+                ['currency' => 'AED', 'outstanding' => 30000, 'overdue' => 30000],
+            ],
+            'Lakeside Clinic' => [
+                ['currency' => 'INR', 'outstanding' => 4000, 'overdue' => 0],
+            ],
+        ]);
+    });
+
+    it('agrees with the customer page, a draft past its due date included', function () {
+        $organization = accountOrganization();
+        $customer = accountCustomer($organization);
+        accountInvoice($customer, 25000, ['status' => InvoiceStatus::DRAFT, 'due_at' => '2026-11-20']);
+        accountInvoice($customer, 10000, ['due_at' => '2026-12-25']);
+
+        $this->actingAs($organization->owner);
+
+        $balance = app(CustomerAccount::class)->balances($customer)[0];
+
+        expect(listedOwed()['Northwind Traders'])->toBe([
+            ['currency' => 'INR', 'outstanding' => $balance->outstanding, 'overdue' => $balance->overdue],
+        ])->and([$balance->outstanding, $balance->overdue])->toBe([10000, 25000]);
+    });
+
+    it('says nothing for a customer who owes nothing', function () {
+        $organization = accountOrganization();
+        $customer = accountCustomer($organization);
+        accountInvoice($customer, 10000, ['due_at' => '2026-11-20'], [
+            ['amount' => 10000, 'payment_date' => '2026-11-01'],
+        ]);
+        accountCustomer($organization, 'Never Invoiced');
+
+        $this->actingAs($organization->owner);
+
+        expect(listedOwed())->toEqual(['Northwind Traders' => [], 'Never Invoiced' => []]);
+    });
+
+    it("counts only the customers' own organization, signed in or not", function () {
+        $organization = accountOrganization();
+        $customer = accountCustomer($organization);
+        accountInvoice($customer, 10000);
+
+        // A row that points at this customer from another organization.
+        $other = accountOrganization();
+        accountInvoice($customer, 99000)->forceFill(['organization_id' => $other->id])->save();
+
+        expect(app(CustomerAccount::class)->owedByCustomer(Customer::withoutGlobalScopes()->get()))
+            ->toHaveCount(1)
+            ->and(app(CustomerAccount::class)->owedByCustomer(Customer::withoutGlobalScopes()->get())[$customer->id][0]->outstanding)
+            ->toBe(10000);
+    });
+
+    it('asks the database the same number of times however many customers there are', function () {
+        $organization = accountOrganization();
+        $this->actingAs($organization->owner);
+
+        $queries = function (): int {
+            DB::flushQueryLog();
+            app(CustomerAccount::class)->owedByCustomer(Customer::all());
+
+            return count(DB::getQueryLog());
+        };
+
+        DB::enableQueryLog();
+        accountInvoice(accountCustomer($organization), 10000);
+        $one = $queries();
+        accountInvoice(accountCustomer($organization, 'Lakeside Clinic'), 10000);
+        accountInvoice(accountCustomer($organization, 'Riverbend Institute'), 10000);
+
+        expect($queries())->toBe($one);
     });
 });
 

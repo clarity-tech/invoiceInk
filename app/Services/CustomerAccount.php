@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\ValueObjects\CustomerBalance;
+use App\ValueObjects\CustomerOwed;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -89,6 +90,60 @@ class CustomerAccount
             ))
             ->sortBy(fn (CustomerBalance $balance): string => ($balance->currency === $customer->currency ? '0' : '1').$balance->currency->value)
             ->values()
+            ->all();
+    }
+
+    /**
+     * What each of these customers owes, for the customer list: the same
+     * outstanding and overdue as balances(), in two queries however many
+     * customers there are. A customer who owes nothing has no entry; one who
+     * does has a row per currency, their own currency first.
+     *
+     * @param  Collection<int, Customer>  $customers
+     * @return array<int, list<CustomerOwed>>
+     */
+    public function owedByCustomer(Collection $customers): array
+    {
+        // Each scope is applied to a query of its own, held to the
+        // organizations these customers belong to.
+        $invoices = fn (): Builder => Invoice::query()
+            ->invoices()
+            ->whereIn('organization_id', $customers->pluck('organization_id')->unique())
+            ->whereIn('customer_id', $customers->pluck('id'));
+
+        // Owed per currency, under each customer's id.
+        $totals = fn (Builder $query): Collection => $query
+            ->groupBy('customer_id', 'currency')
+            ->selectRaw('customer_id, currency, sum('.self::OWED.') as owed')
+            ->toBase()
+            ->get()
+            ->groupBy('customer_id')
+            ->map(fn (Collection $rows): Collection => $rows->pluck('owed', 'currency'));
+
+        $outstanding = $totals($invoices()->remindable());
+        $overdue = $totals($invoices()->overdue());
+
+        return $customers
+            ->mapWithKeys(function (Customer $customer) use ($outstanding, $overdue): array {
+                $due = $outstanding->get($customer->id, collect());
+                $late = $overdue->get($customer->id, collect());
+
+                $owed = $due->union($late)->keys()
+                    ->map(fn (string $currency): CustomerOwed => new CustomerOwed(
+                        currency: Currency::from($currency),
+                        outstanding: (int) ($due[$currency] ?? 0),
+                        overdue: (int) ($late[$currency] ?? 0),
+                    ))
+                    // A balance of nothing is not a debt: an overpaid invoice
+                    // past its due date is still "overdue" by status.
+                    ->filter(fn (CustomerOwed $owed): bool => $owed->outstanding > 0 || $owed->overdue > 0)
+                    ->sortBy(fn (CustomerOwed $owed): string => ($owed->currency === $customer->currency ? '0' : '1').$owed->currency->value)
+                    ->values()
+                    ->all();
+
+                return [$customer->id => $owed];
+            })
+            ->filter()
             ->all();
     }
 
