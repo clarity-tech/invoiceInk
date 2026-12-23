@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Casts\ExchangeRateCast;
+use App\Enums\ReportPeriod;
 use App\Models\InvoiceItem;
 use App\Services\DashboardFigures;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -38,7 +39,7 @@ class TopItemsTool extends InkyTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'period' => $schema->string()->enum(array_keys(self::PERIODS))->description('The period. Defaults to this_year.'),
+            'period' => $schema->string()->enum(array_column(ReportPeriod::cases(), 'value'))->description('The period. Defaults to this_year.'),
             'matching' => $schema->string()->description('Only lines whose description contains this.'),
             'limit' => $schema->integer()->min(1)->max(15)->description('How many. Defaults to 8.'),
         ];
@@ -52,7 +53,7 @@ class TopItemsTool extends InkyTool
         $scale = ExchangeRateCast::SCALE;
 
         $figures = app(DashboardFigures::class);
-        ['label' => $period, 'start' => $start, 'end' => $end] = $this->period($request, 'this_year');
+        ['label' => $period, 'start' => $start, 'end' => $end] = $this->period($request, ReportPeriod::THIS_YEAR);
 
         $lines = InvoiceItem::query()
             ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
