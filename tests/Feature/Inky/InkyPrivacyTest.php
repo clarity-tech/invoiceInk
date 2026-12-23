@@ -116,6 +116,28 @@ it('tells Anthropic a reminder failed without the address or the server\'s words
         ->not->toContain('550 rejected');
 });
 
+it('sends no line description when ranking items or summing tax', function () {
+    Http::fake(['*' => Http::sequence()
+        ->push(anthropicToolCall('top_items', ['period' => 'all_time']), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(anthropicToolCall('tax_summary', ['period' => 'all_time']), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(anthropicText(['Done.']), 200, ['Content-Type' => 'text/event-stream']),
+    ]);
+
+    $this->actingAs($this->user)->post('/inky/messages', ['message' => 'what earns most?'])->streamedContent();
+
+    $bodies = sentToAnthropic();
+
+    // Both lookups returned real results, so their leaving words out means something.
+    expect($bodies[1])->toContain('\\"rank\\":1')
+        ->and($bodies[2])->toContain('tax_charged');
+
+    foreach ($bodies as $body) {
+        foreach ([...$this->markers, 'Shelving'] as $marker) {
+            expect($body)->not->toContain($marker);
+        }
+    }
+});
+
 it('also keeps names out of what the person typed when the customer was only half named', function () {
     Http::fake(['*' => Http::response(anthropicText(['Fine.']), 200, ['Content-Type' => 'text/event-stream'])]);
 
