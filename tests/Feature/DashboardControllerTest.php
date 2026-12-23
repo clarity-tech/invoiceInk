@@ -5,6 +5,7 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Organization;
 use App\Models\Payment;
+use App\Services\DashboardFigures;
 use App\Support\InvoiceListSummary;
 
 /*
@@ -237,6 +238,19 @@ describe('six month trend', function () {
         expect(collect(dashboardProp('monthlyTrend'))->pluck('label')->all())
             ->toBe(['Oct 2025', 'Nov 2025', 'Dec 2025', 'Jan 2026', 'Feb 2026', 'Mar 2026']);
     });
+
+    it('takes "last month" to be the month before, on the last days of a longer one', function (string $today, string $from, string $to) {
+        $this->travelTo($today.' 10:00:00');
+
+        ['start' => $start, 'end' => $end] = app(DashboardFigures::class)->range('last_month');
+
+        expect([$start->toDateString(), $end->toDateString()])->toBe([$from, $to]);
+    })->with([
+        'March after February' => ['2026-03-31', '2026-02-01', '2026-02-28'],
+        'a leap February' => ['2028-03-30', '2028-02-01', '2028-02-29'],
+        '31 December' => ['2026-12-31', '2026-11-01', '2026-11-30'],
+        'January' => ['2027-01-31', '2026-12-01', '2026-12-31'],
+    ]);
 });
 
 describe('currencies', function () {
