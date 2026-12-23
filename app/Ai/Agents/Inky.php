@@ -11,6 +11,8 @@ use App\Ai\Tools\FindInvoicesTool;
 use App\Ai\Tools\InkyTool;
 use App\Ai\Tools\MonthlyTrendTool;
 use App\Ai\Tools\OutstandingAgingTool;
+use App\Ai\Tools\TaxSummaryTool;
+use App\Ai\Tools\TopItemsTool;
 use App\Models\Organization;
 use App\Services\InvoiceDraftBuilder;
 use Laravel\Ai\Attributes\MaxSteps;
@@ -109,6 +111,8 @@ class Inky implements Agent, Conversational, HasMiddleware, HasTools
             new OutstandingAgingTool($this->run),
             new CustomerPaymentHabitsTool($this->run),
             new MonthlyTrendTool($this->run),
+            new TaxSummaryTool($this->run),
+            new TopItemsTool($this->run),
         ];
     }
 

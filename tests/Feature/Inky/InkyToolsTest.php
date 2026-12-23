@@ -11,6 +11,8 @@ use App\Ai\Tools\FindInvoicesTool;
 use App\Ai\Tools\InkyTool;
 use App\Ai\Tools\MonthlyTrendTool;
 use App\Ai\Tools\OutstandingAgingTool;
+use App\Ai\Tools\TaxSummaryTool;
+use App\Ai\Tools\TopItemsTool;
 use App\Enums\EmailTemplateType;
 use App\Enums\InvoiceStatus;
 use App\Models\Customer;
@@ -176,6 +178,123 @@ describe('outstanding_aging', function () {
         expect($result['open_invoices'])->toBe(0)
             ->and($result['by_currency'])->toBe([])
             ->and($figures)->toBe([]);
+    });
+});
+
+describe('emailed invoices', function () {
+    beforeEach(function () {
+        $this->sent = inkyInvoice([], $this->northwind, 'INV-26001');
+        $this->thanked = inkyInvoice([], $this->northwind, 'INV-26002');
+        $this->failed = inkyInvoice([], $this->lakeside, 'INV-26003');
+
+        $delivery = fn ($invoice) => ['organization_id' => $invoice->organization_id, 'invoice_id' => $invoice->id];
+        EmailDelivery::factory()->sent()->create([...$delivery($this->sent), 'template_type' => null, 'sent_at' => '2026-12-02 09:00:00']);
+        EmailDelivery::factory()->sent()->create([...$delivery($this->thanked), 'template_type' => EmailTemplateType::InvoiceThankYou]);
+        EmailDelivery::factory()->failed()->create([...$delivery($this->failed), 'template_type' => EmailTemplateType::InvoiceInitial]);
+    });
+
+    it('says when an invoice was emailed, and does not count a thank-you or a failure', function () {
+        [$result, $figures] = runInkyTool(FindInvoicesTool::class, ['state' => 'open']);
+        $rows = collect($result['invoices'])->keyBy('number');
+
+        expect($rows['INV-26001'])->toMatchArray(['first_emailed' => '2026-12-02', 'last_emailed' => '2026-12-02', 'reminders_sent' => 0])
+            ->and($rows['INV-26002']['last_emailed'])->toBeNull()
+            ->and($rows['INV-26003'])->toMatchArray(['last_emailed' => null, 'last_email_failed' => true])
+            ->and(array_column($figures[0]['columns'], 'key'))->toContain('emailed');
+    });
+
+    it('lists those never emailed, or those that were', function () {
+        $numbers = fn (string $emailed) => array_column(runInkyTool(FindInvoicesTool::class, ['emailed' => $emailed])[0]['invoices'], 'number');
+
+        expect($numbers('no'))->toEqualCanonicalizing(['INV-26002', 'INV-26003'])
+            ->and($numbers('yes'))->toBe(['INV-26001']);
+    });
+});
+
+describe('tax_summary', function () {
+    it('adds up tax and TDS per currency for the period, leaving out drafts', function () {
+        $invoice = inkyInvoice(['subtotal' => 10000, 'tax' => 1800, 'total' => 11800, 'tds_amount' => 1000], $this->northwind);
+        inkyInvoice(['status' => InvoiceStatus::DRAFT, 'tax' => 9999], $this->northwind);
+        inkyInvoice(['currency' => 'AED', 'subtotal' => 5000, 'tax' => 250, 'total' => 5250], $this->lakeside);
+        Payment::create(['invoice_id' => $invoice->id, 'amount' => 5000, 'tds_amount' => 700, 'currency' => 'INR', 'payment_date' => '2026-12-03', 'payment_method' => 'bank_transfer']);
+
+        [$result, $figures] = runInkyTool(TaxSummaryTool::class);
+        $byCurrency = collect($result['by_currency'])->keyBy('currency');
+
+        expect($byCurrency['INR']['tax_charged']['minor'])->toBe(1800)
+            ->and($byCurrency['INR']['taxable_value']['minor'])->toBe(10000)
+            ->and($byCurrency['INR']['tds_expected_on_invoices']['minor'])->toBe(1000)
+            ->and($byCurrency['INR']['tds_withheld_on_payments']['minor'])->toBe(700)
+            ->and($byCurrency['AED']['tax_charged']['minor'])->toBe(250)
+            ->and($figures[0]['kind'])->toBe('table');
+    });
+
+    it('adds up the GST split saved on each invoice', function () {
+        inkyInvoice(['tax' => 1800, 'tax_breakdown' => ['CGST @ (9%)' => 900, 'SGST @ (9%)' => 900]], $this->northwind);
+        inkyInvoice(['tax' => 1800, 'tax_breakdown' => ['CGST @ (9%)' => 900, 'SGST @ (9%)' => 900]], $this->northwind);
+        inkyInvoice(['tax' => 3600, 'tax_breakdown' => ['IGST @ (18%)' => 3600]], $this->lakeside);
+
+        [$result] = runInkyTool(TaxSummaryTool::class);
+
+        expect(array_map(fn (array $part) => $part['minor'], $result['by_currency'][0]['gst_split']))
+            ->toBe(['CGST @ (9%)' => 1800, 'IGST @ (18%)' => 3600, 'SGST @ (9%)' => 1800]);
+    });
+
+    it('knows the financial year and last quarter from the calendar year', function () {
+        inkyInvoice(['tax' => 100, 'issued_at' => '2026-03-31'], $this->northwind);
+        inkyInvoice(['tax' => 200, 'issued_at' => '2026-04-01'], $this->northwind);
+        inkyInvoice(['tax' => 400, 'issued_at' => '2026-09-30'], $this->northwind);
+        inkyInvoice(['tax' => 800, 'issued_at' => '2026-12-01'], $this->northwind);
+
+        $tax = fn (string $period) => runInkyTool(TaxSummaryTool::class, ['period' => $period])[0]['by_currency'][0]['tax_charged']['minor'];
+
+        expect($tax('this_financial_year'))->toBe(1400)
+            ->and($tax('last_financial_year'))->toBe(100)
+            ->and($tax('last_quarter'))->toBe(400)
+            ->and($tax('this_year'))->toBe(1500);
+    });
+
+    it('narrows to one customer', function () {
+        inkyInvoice(['tax' => 1800], $this->northwind);
+        inkyInvoice(['tax' => 900], $this->lakeside);
+
+        [$result] = runInkyTool(TaxSummaryTool::class, ['customer' => 'Customer 1'], [$this->lakeside]);
+
+        expect($result['by_currency'][0]['tax_charged']['minor'])->toBe(900);
+    });
+});
+
+describe('top_items', function () {
+    beforeEach(function () {
+        $this->first = inkyInvoice([], $this->northwind);
+        $this->second = inkyInvoice([], $this->lakeside);
+        $this->draft = inkyInvoice(['status' => InvoiceStatus::DRAFT], $this->northwind);
+
+        foreach ([$this->first, $this->second, $this->draft] as $invoice) {
+            $invoice->items()->delete();
+        }
+
+        $this->first->items()->create(['description' => 'Hosting for Northwind', 'sac_code' => '998315', 'quantity' => 1, 'unit_price' => 3000]);
+        $this->first->items()->create(['description' => 'Development', 'sac_code' => '998314', 'quantity' => 2, 'unit_price' => 5000]);
+        $this->second->items()->create(['description' => 'development ', 'quantity' => 1, 'unit_price' => 4000]);
+        $this->draft->items()->create(['description' => 'Never billed', 'quantity' => 1, 'unit_price' => 900000]);
+    });
+
+    it('ranks lines, joining the same description, and keeps the words from the model', function () {
+        [$result, $figures] = runInkyTool(TopItemsTool::class);
+
+        expect(array_column($result['items'], 'rank'))->toBe([1, 2])
+            ->and($result['items'][0])->toMatchArray(['quantity' => 3, 'invoice_count' => 2, 'sac_code' => '998314'])
+            ->and($result['items'][0]['amount']['minor'])->toBe(14000)
+            ->and($result['all_matching_lines']['minor'])->toBe(17000)
+            ->and(json_encode($result))->not->toContain('Hosting')->not->toContain('evelopment')->not->toContain('Northwind')
+            ->and($figures[0]['rows'][1]['cells']['item'])->toBe('Hosting for Northwind');
+    });
+
+    it('narrows to descriptions containing a word', function () {
+        [$result] = runInkyTool(TopItemsTool::class, ['matching' => 'HOSTING']);
+
+        expect($result['all_matching_lines']['minor'])->toBe(3000);
     });
 });
 
