@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.43.0](https://github.com/clarity-tech/invoiceInk/compare/v1.42.2...v1.43.0) (2026-12-23)
+
+
+### Features
+
+* let Inky answer about tax, top items and unsent invoices ([7def62c](https://github.com/clarity-tech/invoiceInk/commit/7def62c12a628a44490699be7fdf815cb509b5cc)), refs [#238](https://github.com/clarity-tech/invoiceInk/issues/238)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump eslint-plugin-import-x ([327dc7d](https://github.com/clarity-tech/invoiceInk/commit/327dc7d9e07b8edf773ce544a6d12bc4ece11eb2))
+* **deps:** bump the frontend-runtime group across 1 directory with 9 updates ([5293e38](https://github.com/clarity-tech/invoiceInk/commit/5293e38a9c47be5772a0bfa4c5ee0deb4b9c0c93))
+
 ## [1.42.2](https://github.com/clarity-tech/invoiceInk/compare/v1.42.1...v1.42.2) (2026-12-23)
 
 
