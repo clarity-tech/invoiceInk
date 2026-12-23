@@ -30,7 +30,8 @@ class DashboardFigures
         return match ($period) {
             'this_week' => ['start' => now()->startOfWeek(), 'end' => now()->endOfWeek()],
             'this_month' => ['start' => now()->startOfMonth(), 'end' => now()->endOfMonth()],
-            'last_month' => ['start' => now()->subMonth()->startOfMonth(), 'end' => now()->subMonth()->endOfMonth()],
+            // Without "no overflow", 31 December less a month is 1 December.
+            'last_month' => ['start' => now()->subMonthNoOverflow()->startOfMonth(), 'end' => now()->subMonthNoOverflow()->endOfMonth()],
             'this_quarter' => ['start' => now()->firstOfQuarter(), 'end' => now()->lastOfQuarter()->endOfDay()],
             'this_year' => ['start' => now()->startOfYear(), 'end' => now()->endOfYear()],
             'all_time' => ['start' => Carbon::createFromDate(2000, 1, 1), 'end' => now()->endOfDay()],
