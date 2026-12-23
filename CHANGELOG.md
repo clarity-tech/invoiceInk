@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.2](https://github.com/clarity-tech/invoiceInk/compare/v1.42.1...v1.42.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* let Inky see sent reminders and trust its earlier answers ([e50b886](https://github.com/clarity-tech/invoiceInk/commit/e50b88605a9ed579e7c3b606901a709a3fe54542)), refs [#235](https://github.com/clarity-tech/invoiceInk/issues/235)
+
 ## [1.42.1](https://github.com/clarity-tech/invoiceInk/compare/v1.42.0...v1.42.1) (2026-12-20)
 
 
