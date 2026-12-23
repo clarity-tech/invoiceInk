@@ -23,11 +23,11 @@ return [
         'heading' => 'What Claude can look up',
         'invoices' => [
             'title' => 'Invoices and estimates',
-            'body' => 'Filter by status, customer, dates or overdue, and sort by date or amount.',
+            'body' => 'Filter by status, customer, dates, overdue or whether it was emailed, and sort by date or amount.',
         ],
         'invoice' => [
             'title' => 'Any invoice in full',
-            'body' => 'Line items, taxes, payments, notes and terms, by invoice number.',
+            'body' => 'Line items, taxes, payments, notes, terms and when it was emailed or reminded, by invoice number.',
         ],
         'customers' => [
             'title' => 'Customers',
@@ -40,6 +40,18 @@ return [
         'revenue' => [
             'title' => 'Revenue',
             'body' => 'Invoiced against collected for this month, last month, this quarter, this year, the last 12 months or any dates.',
+        ],
+        'payments' => [
+            'title' => 'Payments received',
+            'body' => 'What came in, by dates, customer or invoice, with the TDS held back and what reached your bank.',
+        ],
+        'tax' => [
+            'title' => 'GST and TDS',
+            'body' => 'Tax charged with its CGST, SGST and IGST split, TCS and TDS, by month, quarter or financial year.',
+        ],
+        'items' => [
+            'title' => 'What sells',
+            'body' => 'The services and products that brought in the most, before tax, in each currency.',
         ],
         'organizations' => [
             'title' => 'Your organizations',

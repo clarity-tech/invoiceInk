@@ -19,8 +19,6 @@ class FindInvoicesTool extends InkyTool
 
     private const MAX_ROWS = 15;
 
-    private const REMINDERS = [EmailTemplateType::InvoiceReminder, EmailTemplateType::InvoiceOverdue, EmailTemplateType::CustomerReminder];
-
     public function name(): string
     {
         return 'find_invoices';
@@ -70,7 +68,7 @@ class FindInvoicesTool extends InkyTool
             ->invoices()
             ->with([
                 'customer',
-                'emailDeliveries' => fn ($deliveries) => $this->aboutTheInvoice($deliveries->getQuery())
+                'emailDeliveries' => fn ($deliveries) => $deliveries->aboutTheDocument()
                     // No recipients or error text: nothing here may name a person.
                     ->select(['id', 'invoice_id', 'template_type', 'status', 'queued_at', 'sent_at'])
                     ->oldest('queued_at')->oldest('id'),
@@ -87,7 +85,7 @@ class FindInvoicesTool extends InkyTool
         };
 
         $emailed = (string) $request->string('emailed');
-        $sentByApp = fn (Builder $deliveries) => $this->aboutTheInvoice($deliveries)->where('status', EmailDeliveryStatus::SENT);
+        $sentByApp = fn (Builder $deliveries) => $deliveries->aboutTheDocument()->where('status', EmailDeliveryStatus::SENT);
 
         $query
             ->when($emailed === 'yes', fn (Builder $q) => $q->whereHas('emailDeliveries', $sentByApp))
@@ -127,7 +125,7 @@ class FindInvoicesTool extends InkyTool
                 : null;
 
             $emails = $invoice->emailDeliveries->where('status', EmailDeliveryStatus::SENT);
-            $reminders = $invoice->emailDeliveries->whereIn('template_type', self::REMINDERS);
+            $reminders = $invoice->emailDeliveries->whereIn('template_type', EmailTemplateType::remindersFor('invoice'));
             $sent = $reminders->where('status', EmailDeliveryStatus::SENT);
 
             return [
@@ -204,18 +202,6 @@ class FindInvoicesTool extends InkyTool
                 'last_email_failed' => $row['last_email_failed'],
             ])->all(),
         ];
-    }
-
-    /**
-     * Emails that carried the invoice or chased it, not the thank-you for a
-     * payment. A send from before the template was recorded has none, and
-     * counts.
-     */
-    private function aboutTheInvoice(Builder $deliveries): Builder
-    {
-        return $deliveries->where(fn (Builder $query) => $query
-            ->whereNull('template_type')
-            ->orWhere('template_type', '!=', EmailTemplateType::InvoiceThankYou));
     }
 
     private function date(Request $request, string $key): ?string

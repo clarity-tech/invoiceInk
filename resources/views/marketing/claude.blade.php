@@ -34,6 +34,9 @@
                 <x-marketing.feature-card icon="users" :title="__($t.'.tools.customers.title')">{{ __($t.'.tools.customers.body') }}</x-marketing.feature-card>
                 <x-marketing.feature-card icon="clock" :title="__($t.'.tools.outstanding.title')">{{ __($t.'.tools.outstanding.body') }}</x-marketing.feature-card>
                 <x-marketing.feature-card icon="trending-up" :title="__($t.'.tools.revenue.title')">{{ __($t.'.tools.revenue.body') }}</x-marketing.feature-card>
+                <x-marketing.feature-card icon="hand-coins" :title="__($t.'.tools.payments.title')">{{ __($t.'.tools.payments.body') }}</x-marketing.feature-card>
+                <x-marketing.feature-card icon="percent" :title="__($t.'.tools.tax.title')">{{ __($t.'.tools.tax.body') }}</x-marketing.feature-card>
+                <x-marketing.feature-card icon="package" :title="__($t.'.tools.items.title')">{{ __($t.'.tools.items.body') }}</x-marketing.feature-card>
                 <x-marketing.feature-card icon="building-2" :title="__($t.'.tools.organizations.title')">{{ __($t.'.tools.organizations.body') }}</x-marketing.feature-card>
             </div>
         </div>
