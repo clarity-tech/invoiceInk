@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Link, usePage, router } from '@inertiajs/vue3';
-import { FileText, House, Menu, Plus, Users } from 'lucide-vue-next';
+import {
+    ChartColumn,
+    FileText,
+    House,
+    Menu,
+    Plus,
+    Users,
+} from 'lucide-vue-next';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import AppearanceSwitch from '@/Components/AppearanceSwitch.vue';
 import AppearanceToggle from '@/Components/AppearanceToggle.vue';
@@ -17,6 +24,7 @@ import {
 } from '@/routes/invoices';
 import { index as organizationsIndex } from '@/routes/organizations';
 import { show as profileShow } from '@/routes/profile';
+import { tax as taxReport } from '@/routes/reports';
 import { index as settingsIndex } from '@/routes/settings';
 import { create as teamsCreate } from '@/routes/teams';
 
@@ -243,6 +251,17 @@ onUnmounted(() => {
                             Customers
                         </Link>
                         <Link
+                            :href="taxReport.url()"
+                            class="hidden items-center border-b-2 px-1 pt-1 text-sm leading-5 font-medium transition lg:inline-flex"
+                            :class="
+                                isCurrentPath('/reports')
+                                    ? 'border-primary/60 text-foreground'
+                                    : 'border-transparent text-muted-foreground hover:border-input hover:text-soft-foreground'
+                            "
+                        >
+                            Reports
+                        </Link>
+                        <Link
                             :href="organizationsIndex.url()"
                             class="inline-flex items-center border-b-2 px-1 pt-1 text-sm leading-5 font-medium transition"
                             :class="
@@ -423,6 +442,17 @@ onUnmounted(() => {
                                 <AppearanceToggle />
                             </div>
                             <div class="py-1">
+                                <!-- A tablet's bar has no room for it. -->
+                                <Link
+                                    :href="taxReport.url()"
+                                    class="flex items-center gap-2.5 px-4 py-2 text-sm text-soft-foreground hover:bg-muted lg:hidden"
+                                >
+                                    <ChartColumn
+                                        class="h-4 w-4 text-faint-foreground"
+                                        aria-hidden="true"
+                                    />
+                                    Reports
+                                </Link>
                                 <Link
                                     :href="profileShow.url()"
                                     class="flex items-center gap-2.5 px-4 py-2 text-sm text-soft-foreground hover:bg-muted"
@@ -542,6 +572,16 @@ onUnmounted(() => {
                             : 'border-transparent text-soft-foreground hover:border-input hover:bg-muted hover:text-foreground'
                     "
                     >Customers</Link
+                >
+                <Link
+                    :href="taxReport.url()"
+                    class="block border-l-4 py-2 pr-4 pl-3 text-base font-medium"
+                    :class="
+                        isCurrentPath('/reports')
+                            ? 'border-primary/60 bg-primary-soft/50 text-primary-soft-foreground'
+                            : 'border-transparent text-soft-foreground hover:border-input hover:bg-muted hover:text-foreground'
+                    "
+                    >Reports</Link
                 >
                 <Link
                     :href="organizationsIndex.url()"

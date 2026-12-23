@@ -27,6 +27,7 @@ use App\Http\Controllers\PublicViewController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\ServiceWorkerController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\TaxReportController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TeamInvitationController;
 use App\Http\Controllers\TermsOfServiceController;
@@ -120,6 +121,10 @@ Route::middleware([
     Route::middleware(['organization.setup'])->group(function () {
         // Dashboard
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
+
+        // Tax figures for a period, and the CSV files behind them
+        Route::get('/reports/tax', [TaxReportController::class, 'index'])->name('reports.tax');
+        Route::get('/reports/tax/{file}', [TaxReportController::class, 'download'])->name('reports.tax.download');
 
         // Organization management
         Route::get('/organizations', [OrganizationController::class, 'index'])->name('organizations.index');

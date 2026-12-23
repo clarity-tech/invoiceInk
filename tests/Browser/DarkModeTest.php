@@ -339,6 +339,7 @@ it('keeps every signed-in page legible in dark mode', function (string $path) {
     'customer list' => '/customers',
     'customer trash' => '/customers/trash',
     'customer' => '/customers/{customer}',
+    'tax report' => '/reports/tax?period=all_time',
     'organization list' => '/organizations',
     'organization' => '/organizations/{organization}',
     'organization basics' => '/organizations/{organization}/edit?tab=basics',
