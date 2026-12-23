@@ -106,7 +106,7 @@ class GetInvoiceTool extends Tool
                 'unit_price' => $item->formatted_unit_price,
                 'tax_rate_basis_points' => $item->tax_rate,
                 'line_total_cents' => $item->getLineTotal(),
-                'line_total' => $item->formatted_line_total,
+                'line_total' => $item->formatted_pre_tax_line_total,
                 'tax_amount_cents' => $item->getTaxAmount(),
             ])->all(),
             'payments' => $invoice->payments->map(fn (Payment $payment): array => [
