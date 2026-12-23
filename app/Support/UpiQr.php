@@ -75,7 +75,7 @@ final readonly class UpiQr
     /** The QR as a data URI, so the same markup works on the page and in the PDF. */
     public function image(): string
     {
-        $writer = new Writer(new ImageRenderer(new RendererStyle(240, 2), new SvgImageBackEnd));
+        $writer = new Writer(new ImageRenderer(new RendererStyle(240, 4), new SvgImageBackEnd));
         $svg = $writer->writeString($this->link(), Encoder::DEFAULT_BYTE_MODE_ENCODING, ErrorCorrectionLevel::M());
 
         return 'data:image/svg+xml;base64,'.base64_encode($svg);

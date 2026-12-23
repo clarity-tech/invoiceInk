@@ -1059,7 +1059,7 @@
                         @endif
                     </div>
                     @if($upiQr)
-                        <div style="flex-shrink: 0; text-align: center; font-size: 10px; line-height: 1.3;">
+                        <div style="flex-shrink: 0; max-width: 140px; overflow-wrap: anywhere; text-align: center; font-size: 10px; line-height: 1.3;">
                             <img src="{{ $upiQr->image() }}" alt="{{ __('documents.upi.qr_alt', ['amount' => $document->formatted_remaining_balance]) }}" width="112" height="112" style="display: block; margin: 0 auto 2px;">
                             <div style="font-weight: 600;">{{ __('documents.upi.scan_to_pay') }}</div>
                             <div>{{ $upiQr->upiId }}</div>
