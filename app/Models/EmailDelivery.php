@@ -92,6 +92,21 @@ class EmailDelivery extends Model
             ->where('queued_at', '>', now()->subMinutes(self::IN_PROGRESS_MINUTES));
     }
 
+    /**
+     * Emails that carried the document or chased it, not the thank-you that
+     * follows a payment or an acceptance. A send from before the template was
+     * recorded has none, and counts.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeAboutTheDocument(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $deliveries) => $deliveries
+            ->whereNull('template_type')
+            ->orWhereNotIn('template_type', [EmailTemplateType::InvoiceThankYou, EmailTemplateType::EstimateThankYou]));
+    }
+
     public function markSending(int $attempt): void
     {
         $this->update([
