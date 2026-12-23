@@ -11,12 +11,15 @@ use App\Ai\Tools\FindInvoicesTool;
 use App\Ai\Tools\InkyTool;
 use App\Ai\Tools\MonthlyTrendTool;
 use App\Ai\Tools\OutstandingAgingTool;
+use App\Enums\EmailTemplateType;
 use App\Enums\InvoiceStatus;
 use App\Models\Customer;
+use App\Models\EmailDelivery;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\DashboardFigures;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Ai\Tools\Request;
 
 /*
@@ -173,6 +176,61 @@ describe('outstanding_aging', function () {
         expect($result['open_invoices'])->toBe(0)
             ->and($result['by_currency'])->toBe([])
             ->and($figures)->toBe([]);
+    });
+});
+
+describe('find_invoices reminders', function () {
+    function inkyDelivery(Invoice $invoice, EmailTemplateType $type, string $at, bool $failed = false): void
+    {
+        $factory = EmailDelivery::factory();
+
+        ($failed ? $factory->failed() : $factory->sent())->create([
+            'organization_id' => $invoice->organization_id,
+            'invoice_id' => $invoice->id,
+            'template_type' => $type,
+            'queued_at' => $at,
+            ...($failed ? [] : ['sent_at' => $at]),
+        ]);
+    }
+
+    it('says how often an invoice was reminded, when last, and whether the latest try failed', function () {
+        $chased = inkyInvoice(['due_at' => '2026-11-14'], $this->northwind, 'INV-26001');
+        inkyInvoice(['due_at' => '2026-11-20'], $this->lakeside, 'INV-26002');
+        inkyDelivery($chased, EmailTemplateType::InvoiceInitial, '2026-11-01 09:00:00');
+        inkyDelivery($chased, EmailTemplateType::InvoiceOverdue, '2026-11-18 09:00:00');
+        inkyDelivery($chased, EmailTemplateType::CustomerReminder, '2026-11-25 09:00:00');
+        inkyDelivery($chased, EmailTemplateType::InvoiceReminder, '2026-12-02 09:00:00', failed: true);
+
+        [$result, $figures] = runInkyTool(FindInvoicesTool::class, ['state' => 'overdue']);
+
+        expect($result['invoices'][0])->toMatchArray(['reminders_sent' => 2, 'last_reminder' => '2026-11-25', 'last_reminder_failed' => true])
+            ->and($result['invoices'][1])->toMatchArray(['reminders_sent' => 0, 'last_reminder' => null, 'last_reminder_failed' => false])
+            ->and($figures[0]['rows'][0]['cells']['reminded'])->toBe('2026-11-25')
+            ->and(json_encode($result))->not->toContain('@example.test');
+    });
+
+    it('counts a reminder sent from the invoice itself', function () {
+        Mail::fake();
+        $invoice = inkyInvoice(['due_at' => '2026-11-14'], $this->northwind, 'INV-26001');
+
+        $this->post(route('invoices.send-email', $invoice), [
+            'recipients' => ['billing@northwind.test'],
+            'subject' => 'Payment overdue',
+            'body' => 'Please pay.',
+            'template_type' => EmailTemplateType::InvoiceOverdue->value,
+        ])->assertSessionHasNoErrors();
+
+        [$result] = runInkyTool(FindInvoicesTool::class, ['state' => 'overdue']);
+
+        expect($result['invoices'][0])->toMatchArray(['reminders_sent' => 1, 'last_reminder' => '2026-12-04']);
+    });
+
+    it('leaves the reminded column out when nothing was reminded', function () {
+        inkyInvoice([], $this->northwind, 'INV-26001');
+
+        [, $figures] = runInkyTool(FindInvoicesTool::class, ['state' => 'open']);
+
+        expect(array_column($figures[0]['columns'], 'key'))->not->toContain('reminded');
     });
 });
 

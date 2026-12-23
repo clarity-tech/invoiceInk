@@ -3,6 +3,8 @@
 namespace App\Ai\Tools;
 
 use App\Currency;
+use App\Enums\EmailDeliveryStatus;
+use App\Enums\EmailTemplateType;
 use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -32,7 +34,8 @@ class FindInvoicesTool extends InkyTool
         return 'Finds invoices and lists up to '.self::MAX_ROWS.' of them, with how many match in all and what is still owed '
             .'on them per currency. "open" is anything with a balance left, drafts included; "overdue" is open and past its due '
             .'date; "due_soon" is open and due within the coming days; "paid", "draft" and "void" are those statuses; "any" is '
-            .'every issued invoice. Estimates are never included.';
+            .'every issued invoice. Estimates are never included. Each invoice says how many payment reminders were emailed for it, '
+            .'the date of the last one, and whether the latest attempt failed, so use this to tell whether someone has been reminded.';
     }
 
     public function schema(JsonSchema $schema): array
@@ -60,7 +63,14 @@ class FindInvoicesTool extends InkyTool
         $query = Invoice::query()
             ->forOrganization($this->run->organization->id)
             ->invoices()
-            ->with('customer');
+            ->with([
+                'customer',
+                'emailDeliveries' => fn ($deliveries) => $deliveries
+                    // No recipients or error text: nothing here may name a person.
+                    ->select(['id', 'invoice_id', 'template_type', 'status', 'queued_at', 'sent_at'])
+                    ->whereIn('template_type', [EmailTemplateType::InvoiceReminder, EmailTemplateType::InvoiceOverdue, EmailTemplateType::CustomerReminder])
+                    ->oldest('queued_at')->oldest('id'),
+            ]);
 
         match ($state) {
             'open' => $query->outstanding(),
@@ -107,12 +117,19 @@ class FindInvoicesTool extends InkyTool
                 ? (int) $today->diffInDays($invoice->due_at->copy()->startOfDay(), true)
                 : null;
 
+            $sent = $invoice->emailDeliveries->where('status', EmailDeliveryStatus::SENT);
+
             return [
                 'invoice' => $invoice,
                 'balance' => $balance,
                 'days_overdue' => $daysOverdue,
+                'reminders_sent' => $sent->count(),
+                'last_reminder' => $sent->max('sent_at')?->toDateString(),
+                'last_reminder_failed' => $invoice->emailDeliveries->last()?->status === EmailDeliveryStatus::FAILED,
             ];
         });
+
+        $reminded = $rows->contains(fn (array $row): bool => $row['last_reminder'] !== null);
 
         if ($rows->isNotEmpty()) {
             $this->run->figures->add([
@@ -125,6 +142,7 @@ class FindInvoicesTool extends InkyTool
                     ['key' => 'due', 'label' => 'Due', 'align' => 'left', 'kind' => 'date'],
                     ['key' => 'total', 'label' => 'Total', 'align' => 'right', 'kind' => 'money'],
                     ['key' => 'balance', 'label' => 'Owed', 'align' => 'right', 'kind' => 'money'],
+                    ...($reminded ? [['key' => 'reminded', 'label' => 'Reminded', 'align' => 'left', 'kind' => 'date']] : []),
                 ],
                 'rows' => $rows->map(fn (array $row): array => [
                     'href' => route('invoices.show', $row['invoice']->id, false),
@@ -135,6 +153,7 @@ class FindInvoicesTool extends InkyTool
                         'due' => $row['invoice']->due_at?->toDateString(),
                         'total' => $this->money($row['invoice']->total, $row['invoice']->currency),
                         'balance' => $this->money($row['balance'], $row['invoice']->currency),
+                        ...($reminded ? ['reminded' => $row['last_reminder']] : []),
                     ],
                 ])->all(),
                 'note' => $totals->sum('documents') > $invoices->count()
@@ -160,6 +179,9 @@ class FindInvoicesTool extends InkyTool
                 'days_overdue' => $row['days_overdue'],
                 'total' => $this->amount($row['invoice']->total, $row['invoice']->currency)['display'],
                 'owed' => $this->amount($row['balance'], $row['invoice']->currency)['display'],
+                'reminders_sent' => $row['reminders_sent'],
+                'last_reminder' => $row['last_reminder'],
+                'last_reminder_failed' => $row['last_reminder_failed'],
             ])->all(),
         ];
     }

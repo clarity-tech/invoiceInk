@@ -3,7 +3,9 @@
 use App\Ai\Inky\AliasBook;
 use App\Ai\Inky\Masker;
 use App\Ai\Inky\MaskOutgoing;
+use App\Enums\EmailTemplateType;
 use App\Models\Customer;
+use App\Models\EmailDelivery;
 use App\Models\InkyConversation;
 use App\Models\Organization;
 use App\ValueObjects\ContactCollection;
@@ -48,6 +50,14 @@ beforeEach(function () {
         'order_number' => 'PO-SANDLINE-77',
     ], [['description' => 'Shelving for Sandline Pharmacy LLC', 'quantity' => 1, 'unit_price' => 50000]], $this->organization, $this->sandline);
 
+    // A reminder's record holds an address, and a failed one the server's words.
+    EmailDelivery::factory()->failed('550 rejected bounce-marker@sandline.test')->create([
+        'organization_id' => $this->organization->id,
+        'invoice_id' => $this->invoice->id,
+        'template_type' => EmailTemplateType::InvoiceOverdue,
+        'recipients' => ['accounts-marker@sandline.test'],
+    ]);
+
     $this->markers = ['Sandline', 'Priya', 'Menon', 'sandline.test', '971501234567', '501234567', 'Marina Walk', 'Rooftop dispensary', 'Harborview'];
 });
 
@@ -88,6 +98,22 @@ it('sends Anthropic no customer name, contact or address, across a whole questio
     foreach (InkyConversation::sole()->messages as $message) {
         expect($message->content)->not->toContain('Sandline');
     }
+});
+
+it('tells Anthropic a reminder failed without the address or the server\'s words', function () {
+    Http::fake(['*' => Http::sequence()
+        ->push(anthropicToolCall('find_invoices', ['state' => 'overdue']), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(anthropicText(['Yes.']), 200, ['Content-Type' => 'text/event-stream']),
+    ]);
+
+    $this->actingAs($this->user)->post('/inky/messages', ['message' => 'have we sent reminders?'])->streamedContent();
+
+    $bodies = sentToAnthropic();
+
+    expect($bodies[1])->toContain('last_reminder_failed')
+        ->not->toContain('bounce-marker')
+        ->not->toContain('accounts-marker')
+        ->not->toContain('550 rejected');
 });
 
 it('also keeps names out of what the person typed when the customer was only half named', function () {
