@@ -2,10 +2,8 @@
 
 namespace App\Mcp\Tools;
 
-use App\Enums\InvoiceStatus;
 use App\Mcp\Concerns\ResolvesActingOrganization;
-use App\Models\Invoice;
-use App\Models\Payment;
+use App\Services\DashboardFigures;
 use BackedEnum;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -18,17 +16,18 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Description(
-    'Revenue for the current organization over a period: how much was invoiced (documents issued in '
+    'Revenue for the current organization over a period: how much was invoiced (invoices issued in '
     .'the period) versus how much was collected (payments received in the period, whenever the '
-    .'invoice was raised). These answer different questions and will not match. Estimates and voided '
-    .'invoices are excluded. Reported per currency.'
+    .'invoice was raised). These answer different questions and will not match. Estimates, drafts '
+    .'and voided invoices do not count as invoiced, and payments on voided or deleted invoices do '
+    .'not count as collected. Reported per currency.'
 )]
 #[Name('revenue-summary')]
 class RevenueSummaryTool extends Tool
 {
     use ResolvesActingOrganization;
 
-    public function handle(Request $request): Response|ResponseFactory
+    public function handle(Request $request, DashboardFigures $figures): Response|ResponseFactory
     {
         $organization = $this->actingOrganization($request);
 
@@ -47,26 +46,18 @@ class RevenueSummaryTool extends Tool
 
         [$from, $to] = $this->resolveRange($validated);
 
-        $invoiced = Invoice::query()
-            ->forOrganization($organization->id)
-            ->invoices()
-            ->where('status', '!=', InvoiceStatus::VOID)
+        // What counts is the dashboard's to decide, so the two cannot disagree.
+        $invoiced = $figures->invoices($organization)
+            ->billed()
             ->whereBetween('issued_at', [$from, $to])
             ->selectRaw('currency, COUNT(*) as document_count, SUM(total) as total_cents, SUM(amount_paid) as paid_cents')
             ->groupBy('currency')
             ->get()
             ->keyBy(fn ($row): string => $this->currencyCode($row->currency));
 
-        // Payment carries no organization_id and no global scope, so it is
-        // reachable only by joining to an explicitly pinned invoice. A bare
-        // Payment aggregate here would silently total every organization.
-        $collected = Payment::query()
-            ->whereHas('invoice', fn ($invoice) => $invoice->withoutGlobalScopes()
-                ->where('organization_id', $organization->id)
-                ->where('type', 'invoice'))
-            ->whereBetween('payment_date', [$from, $to])
-            ->selectRaw('currency, COUNT(*) as payment_count, SUM(amount) as total_cents, SUM(tds_amount) as tds_cents')
-            ->groupBy('currency')
+        $collected = $figures->payments($organization, $from, $to)
+            ->selectRaw('invoices.currency as currency, COUNT(*) as payment_count, SUM(payments.amount) as total_cents, SUM(payments.tds_amount) as tds_cents')
+            ->groupBy('invoices.currency')
             ->get()
             ->keyBy(fn ($row): string => $this->currencyCode($row->currency));
 
@@ -79,8 +70,9 @@ class RevenueSummaryTool extends Tool
             'organization' => $organization->name,
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
-            'note' => '"invoiced" counts documents issued in the period; "collected" counts payments '
-                .'received in the period against invoices raised at any time. "collected" is cash only; '
+            'note' => '"invoiced" counts invoices issued in the period, drafts and voided ones left out; '
+                .'"collected" counts payments received in the period against invoices raised at any '
+                .'time, voided and deleted ones left out. "collected" is cash only; '
                 .'"tds_withheld" is TDS customers deducted from those payments, which also settles invoices. '
                 .'Totals are per currency and must not be added across currencies.',
             'by_currency' => $currencies->map(function (string $currency) use ($invoiced, $collected): array {
