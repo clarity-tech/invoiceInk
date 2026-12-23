@@ -1035,23 +1035,35 @@
 
             {{-- F. Bank Details (invoices only) ────────────── --}}
             @if($isInvoice && $organization->hasBankDetails())
-                @php $bank = $organization->bank_details; @endphp
-                <div style="margin-bottom: 10px; font-size: 12px; line-height: 1.3;">
-                    <div style="font-weight: 600;">{{ $bank->accountName ?: ($organization->company_name ?? $organization->name) }}</div>
-                    @if($bank->accountNumber)
-                        <div>Account No: {{ $bank->accountNumber }}</div>
-                    @endif
-                    @if($bank->bankName)
-                        <div>{{ $bank->bankName }}</div>
-                    @endif
-                    @if($bank->ifsc || $bank->branch)
-                        <div>{{ $bank->formattedBranchLine() }}</div>
-                    @endif
-                    @if($bank->swift)
-                        <div>SWIFT Code {{ $bank->swift }}</div>
-                    @endif
-                    @if($bank->pan)
-                        <div>PAN {{ $bank->pan }}</div>
+                @php
+                    $bank = $organization->bank_details;
+                    $upiQr = \App\Support\UpiQr::for($document, $organization);
+                @endphp
+                <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 10px;">
+                    <div style="font-size: 12px; line-height: 1.3;">
+                        <div style="font-weight: 600;">{{ $bank->accountName ?: ($organization->company_name ?? $organization->name) }}</div>
+                        @if($bank->accountNumber)
+                            <div>Account No: {{ $bank->accountNumber }}</div>
+                        @endif
+                        @if($bank->bankName)
+                            <div>{{ $bank->bankName }}</div>
+                        @endif
+                        @if($bank->ifsc || $bank->branch)
+                            <div>{{ $bank->formattedBranchLine() }}</div>
+                        @endif
+                        @if($bank->swift)
+                            <div>SWIFT Code {{ $bank->swift }}</div>
+                        @endif
+                        @if($bank->pan)
+                            <div>PAN {{ $bank->pan }}</div>
+                        @endif
+                    </div>
+                    @if($upiQr)
+                        <div style="flex-shrink: 0; text-align: center; font-size: 10px; line-height: 1.3;">
+                            <img src="{{ $upiQr->image() }}" alt="{{ __('documents.upi.qr_alt', ['amount' => $document->formatted_remaining_balance]) }}" width="112" height="112" style="display: block; margin: 0 auto 2px;">
+                            <div style="font-weight: 600;">{{ __('documents.upi.scan_to_pay') }}</div>
+                            <div>{{ $upiQr->upiId }}</div>
+                        </div>
                     @endif
                 </div>
             @endif

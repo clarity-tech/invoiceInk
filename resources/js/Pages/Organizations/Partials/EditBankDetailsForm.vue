@@ -18,7 +18,14 @@ const form = useForm({
     bank_branch: bank?.branch ?? '',
     bank_swift: bank?.swift ?? '',
     bank_pan: bank?.pan ?? '',
+    bank_upi_id: bank?.upi_id ?? '',
 });
+
+// UPI is India's, so only organizations there, or billing in rupees, are asked.
+const takesUpi =
+    props.organization.country_code === 'IN' ||
+    props.organization.currency === 'INR' ||
+    !!bank?.upi_id;
 
 function submit() {
     form.put(`/organizations/${props.organization.id}/bank-details`, {
@@ -57,6 +64,12 @@ function submit() {
                         type="text"
                         class="mt-1 block w-full rounded-lg border-input shadow-sm focus:border-ring focus:ring-ring sm:text-sm"
                     />
+                    <p
+                        v-if="form.errors.bank_name"
+                        class="mt-1 text-sm text-destructive"
+                    >
+                        {{ form.errors.bank_name }}
+                    </p>
                 </div>
                 <div>
                     <label
@@ -142,6 +155,39 @@ function submit() {
                         class="mt-1 block w-full rounded-lg border-input shadow-sm focus:border-ring focus:ring-ring sm:text-sm"
                     />
                 </div>
+            </div>
+
+            <div v-if="takesUpi" class="max-w-md">
+                <label
+                    for="bank-upi-id"
+                    class="block text-sm font-medium text-soft-foreground"
+                    >UPI ID</label
+                >
+                <input
+                    id="bank-upi-id"
+                    v-model="form.bank_upi_id"
+                    type="text"
+                    placeholder="name@bank"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    aria-describedby="bank-upi-id-help"
+                    class="mt-1 block w-full rounded-lg border-input shadow-sm focus:border-ring focus:ring-ring sm:text-sm"
+                />
+                <p
+                    v-if="form.errors.bank_upi_id"
+                    class="mt-1 text-sm text-destructive"
+                >
+                    {{ form.errors.bank_upi_id }}
+                </p>
+                <p
+                    id="bank-upi-id-help"
+                    class="mt-1 text-xs text-muted-foreground"
+                >
+                    Invoices in rupees show a QR code for the balance due, which
+                    your customer scans to pay. Scan it yourself once to check
+                    that it names your account.
+                </p>
             </div>
         </div>
 

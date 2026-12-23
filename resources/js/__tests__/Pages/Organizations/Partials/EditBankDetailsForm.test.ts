@@ -124,6 +124,45 @@ describe('EditBankDetailsForm', () => {
         ).toBe('ABCDE1234F');
     });
 
+    it.each([
+        [
+            'an Indian organization',
+            { country_code: 'IN', currency: 'USD' },
+            true,
+        ],
+        [
+            'one billing in rupees',
+            { country_code: 'AE', currency: 'INR' },
+            true,
+        ],
+        ['neither', { country_code: 'AE', currency: 'AED' }, false],
+        [
+            'one that already has an ID',
+            {
+                country_code: 'AE',
+                currency: 'AED',
+                bank_details: { upi_id: 'examplestudio@notabank' },
+            },
+            true,
+        ],
+    ])('asks for a UPI ID of %s: %o %s', (_, overrides, asked) => {
+        const wrapper = mountComponent({ organization: makeOrg(overrides) });
+
+        expect(wrapper.find('#bank-upi-id').exists()).toBe(asked);
+    });
+
+    it('pre-fills the UPI ID', () => {
+        const wrapper = mountComponent({
+            organization: makeOrg({
+                bank_details: { upi_id: 'examplestudio@notabank' },
+            }),
+        });
+
+        expect(
+            (wrapper.find('#bank-upi-id').element as HTMLInputElement).value,
+        ).toBe('examplestudio@notabank');
+    });
+
     it('submits form via put', async () => {
         const wrapper = mountComponent();
         await wrapper.find('form').trigger('submit');

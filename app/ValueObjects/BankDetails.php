@@ -15,6 +15,8 @@ readonly class BankDetails implements Arrayable, JsonSerializable
         public string $branch = '',
         public string $swift = '',
         public string $pan = '',
+        /** A UPI ID (virtual payment address), such as name@bank. */
+        public string $upiId = '',
     ) {}
 
     public static function fromArray(array $data): self
@@ -27,6 +29,7 @@ readonly class BankDetails implements Arrayable, JsonSerializable
             branch: trim((string) ($data['branch'] ?? '')),
             swift: trim((string) ($data['swift'] ?? '')),
             pan: trim((string) ($data['pan'] ?? '')),
+            upiId: trim((string) ($data['upi_id'] ?? '')),
         );
     }
 
@@ -66,6 +69,7 @@ readonly class BankDetails implements Arrayable, JsonSerializable
             'branch' => $this->branch,
             'swift' => $this->swift,
             'pan' => $this->pan,
+            'upi_id' => $this->upiId,
         ]);
     }
 

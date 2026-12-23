@@ -165,6 +165,11 @@ return [
     ],
 
     // The values the payment dialog stores, as a document names them.
+    'upi' => [
+        'scan_to_pay' => 'Scan to pay with UPI',
+        'qr_alt' => 'UPI QR code to pay :amount',
+    ],
+
     'payment_methods' => [
         'bank_transfer' => 'Bank Transfer',
         'cash' => 'Cash',

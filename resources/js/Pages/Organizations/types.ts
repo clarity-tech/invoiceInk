@@ -18,6 +18,7 @@ export interface BankDetails {
     branch?: string;
     swift?: string;
     pan?: string;
+    upi_id?: string;
 }
 
 export interface Organization {

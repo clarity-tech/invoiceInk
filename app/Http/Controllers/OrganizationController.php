@@ -209,11 +209,16 @@ class OrganizationController extends Controller
         $validated = $request->validate([
             'bank_account_name' => ['nullable', 'string', 'max:255'],
             'bank_account_number' => ['nullable', 'string', 'max:255'],
-            'bank_name' => ['nullable', 'string', 'max:255'],
+            // A UPI ID is saved with the bank details, which need the bank's name.
+            'bank_name' => ['nullable', 'required_with:bank_upi_id', 'string', 'max:255'],
             'bank_ifsc' => ['nullable', 'string', 'max:255'],
             'bank_branch' => ['nullable', 'string', 'max:255'],
             'bank_swift' => ['nullable', 'string', 'max:255'],
             'bank_pan' => ['nullable', 'string', 'max:255'],
+            'bank_upi_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/'],
+        ], [
+            'bank_name.required_with' => __('forms.validation.bank_name_with_upi_id'),
+            'bank_upi_id.regex' => __('forms.validation.upi_id'),
         ]);
 
         $organization->update([
@@ -225,6 +230,7 @@ class OrganizationController extends Controller
                 branch: $validated['bank_branch'] ?? '',
                 swift: $validated['bank_swift'] ?? '',
                 pan: $validated['bank_pan'] ?? '',
+                upiId: $validated['bank_upi_id'] ?? '',
             ),
         ]);
 
