@@ -12,6 +12,7 @@ dataset('authenticated pages', [
     'invoice create' => ['/invoices/create', 'Create Invoice'],
     'estimate create' => ['/estimates/create', 'Create Estimate'],
     'customers' => ['/customers', 'Customers'],
+    'tax report' => ['/reports/tax', 'Tax report'],
     'settings' => ['/settings', 'Settings'],
     'email templates' => ['/email-templates', 'Email Templates'],
     'profile' => ['/user/profile', 'Profile'],
