@@ -40,7 +40,9 @@ function pwaRemovalScript(): string
                 caches: await caches.keys(),
             });
 
-            for (let i = 0; i < 30; i++) {
+            // Long enough for the page's own fallback, which waits 2 seconds
+            // for the self-removing worker before removing the old one itself.
+            for (let i = 0; i < 40; i++) {
                 const { registrations, caches } = await left();
                 if (registrations === 0 && caches.length === 0) break;
                 await new Promise((resolve) => setTimeout(resolve, 100));
