@@ -138,6 +138,45 @@ it('sends no line description when ranking items or summing tax', function () {
     }
 });
 
+it('sends no free text from a payment or an estimate', function () {
+    $this->invoice->payments()->create([
+        'amount' => 1000,
+        'currency' => 'INR',
+        'payment_date' => today(),
+        'payment_method' => 'NEFT from Priya Menon',
+        'reference' => 'SANDLINE-UTR-1',
+        'notes' => 'Priya Menon confirmed by phone',
+    ]);
+    createInvoiceWithItems([
+        'type' => 'estimate',
+        'status' => 'sent',
+        'currency' => 'INR',
+        'subject' => 'Cold room for Sandline Pharmacy',
+        'notes' => 'Priya Menon to approve',
+    ], [['description' => 'Cold room for Sandline', 'quantity' => 1, 'unit_price' => 90000]], $this->organization, $this->sandline);
+
+    Http::fake(['*' => Http::sequence()
+        ->push(anthropicToolCall('payments_received', []), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(anthropicToolCall('find_estimates', []), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(anthropicText(['Done.']), 200, ['Content-Type' => 'text/event-stream']),
+    ]);
+
+    $stream = $this->actingAs($this->user)->post('/inky/messages', ['message' => 'what came in, and what is quoted?'])->streamedContent();
+
+    $bodies = sentToAnthropic();
+
+    // Both lookups found something, so what they leave out means something.
+    expect($bodies[1])->toContain('\\"method\\":\\"Other\\"')
+        ->and($bodies[2])->toContain('value_of_matching')->toContain('\\"matching\\":1')
+        ->and($stream)->toContain('Sandline Pharmacy LLC');
+
+    foreach ($bodies as $body) {
+        foreach ([...$this->markers, 'UTR-1', 'NEFT', 'Cold room'] as $marker) {
+            expect($body)->not->toContain($marker);
+        }
+    }
+});
+
 it('also keeps names out of what the person typed when the customer was only half named', function () {
     Http::fake(['*' => Http::response(anthropicText(['Fine.']), 200, ['Content-Type' => 'text/event-stream'])]);
 
