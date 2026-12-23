@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setPwaMeta } from '../helpers';
-import { pwaState, syncServiceWorker } from '@/lib/serviceWorker';
+import {
+    TAKEOVER_TIMEOUT_MS,
+    pwaState,
+    syncServiceWorker,
+} from '@/lib/serviceWorker';
 
 describe('syncServiceWorker', () => {
     let registration: {
         update: ReturnType<typeof vi.fn>;
         unregister: ReturnType<typeof vi.fn>;
+        installing: object | null;
+        waiting: object | null;
     };
     let serviceWorker: {
         register: ReturnType<typeof vi.fn>;
@@ -16,6 +22,8 @@ describe('syncServiceWorker', () => {
         registration = {
             update: vi.fn().mockResolvedValue(undefined),
             unregister: vi.fn().mockResolvedValue(true),
+            installing: null,
+            waiting: null,
         };
         serviceWorker = {
             register: vi.fn().mockResolvedValue({}),
@@ -29,6 +37,8 @@ describe('syncServiceWorker', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
         Reflect.deleteProperty(navigator, 'serviceWorker');
         vi.unstubAllEnvs();
         setPwaMeta(null);
@@ -65,6 +75,39 @@ describe('syncServiceWorker', () => {
         await vi.waitFor(() =>
             expect(registration.unregister).toHaveBeenCalledOnce(),
         );
+    });
+
+    it('removes the old worker itself when the new one is still waiting', async () => {
+        vi.useFakeTimers();
+        const caches = {
+            keys: vi.fn().mockResolvedValue(['build-assets', 'precache']),
+            delete: vi.fn().mockResolvedValue(true),
+        };
+        vi.stubGlobal('caches', caches);
+        setPwaMeta('disabled');
+        registration.waiting = {};
+
+        syncServiceWorker();
+        await vi.advanceTimersByTimeAsync(TAKEOVER_TIMEOUT_MS - 1);
+        expect(registration.unregister).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(registration.unregister).toHaveBeenCalledOnce();
+        expect(caches.delete.mock.calls).toEqual([
+            ['build-assets'],
+            ['precache'],
+        ]);
+    });
+
+    it('leaves it to the new worker once that has taken over', async () => {
+        vi.useFakeTimers();
+        setPwaMeta('disabled');
+
+        syncServiceWorker();
+        await vi.advanceTimersByTimeAsync(TAKEOVER_TIMEOUT_MS);
+
+        expect(registration.update).toHaveBeenCalledOnce();
+        expect(registration.unregister).not.toHaveBeenCalled();
     });
 
     it('leaves the worker alone on a page without the switch', async () => {

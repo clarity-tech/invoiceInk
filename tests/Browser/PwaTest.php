@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\Route;
+
 /*
  * The service worker only registers in a production build (`vite build`), so
  * these need built assets in public/build and no public/hot, like the rest of
@@ -40,7 +42,9 @@ function pwaRemovalScript(): string
                 caches: await caches.keys(),
             });
 
-            for (let i = 0; i < 30; i++) {
+            // Long enough for the page's own fallback, which waits 2 seconds
+            // for the self-removing worker before removing the old one itself.
+            for (let i = 0; i < 40; i++) {
                 const { registrations, caches } = await left();
                 if (registrations === 0 && caches.length === 0) break;
                 await new Promise((resolve) => setTimeout(resolve, 100));
@@ -151,6 +155,26 @@ it('removes the worker and its caches on the next page load once switched off, a
     $page->refresh();
 
     expect($page->script(pwaWorkerStatusScript()))->toMatchArray(['controlled' => true, 'caches' => true]);
+    $page->assertNoJavascriptErrors();
+});
+
+/*
+ * Chromium sometimes leaves the self-removing worker waiting behind the old
+ * one. A worker that never asks to take over waits there every time.
+ */
+it('removes the old worker itself when the replacement never takes over', function () {
+    $page = $this->visit('/login');
+    expect($page->script(pwaWorkerStatusScript()))->toMatchArray(['controlled' => true, 'caches' => true]);
+
+    config(['app.pwa_enabled' => false]);
+    Route::get('/sw.js', fn () => response('// waits its turn', 200, [
+        'Content-Type' => 'text/javascript; charset=utf-8',
+        'Cache-Control' => 'no-cache',
+    ]));
+    $page->refresh();
+
+    expect($page->script(pwaRemovalScript()))
+        ->toBe(['registrations' => 0, 'caches' => [], 'meta' => 'disabled']);
     $page->assertNoJavascriptErrors();
 });
 
