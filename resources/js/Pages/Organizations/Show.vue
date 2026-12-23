@@ -25,6 +25,7 @@ interface BankDetails {
     branch?: string;
     swift?: string;
     pan?: string;
+    upi_id?: string;
 }
 
 interface Organization {
@@ -350,6 +351,16 @@ function previewNumber(series: NumberingSeries): string {
                             </dt>
                             <dd class="font-mono text-foreground">
                                 {{ org.bank_details.ifsc }}
+                            </dd>
+                        </div>
+                        <div v-if="org.bank_details?.upi_id">
+                            <dt
+                                class="text-xs font-medium text-muted-foreground"
+                            >
+                                UPI ID
+                            </dt>
+                            <dd class="font-mono break-all text-foreground">
+                                {{ org.bank_details.upi_id }}
                             </dd>
                         </div>
                     </div>
