@@ -63,10 +63,15 @@ test('team invitation subject is clean when the tag is disabled', function () {
 });
 
 test('team invitation inbox preview names the team, not the brand header', function () {
+    // A name with an apostrophe, which a random one sometimes has: the CSS
+    // inliner writes it as it is, not as an entity, so compare the text.
+    $this->organization->update(['name' => "O'Connor & Sons"]);
+
     $html = (new TeamInvitation($this->invitation))->render();
 
-    $preheader = 'Accept your invitation to join '.$this->organization->name.' on '.config('app.name').'.';
+    preg_match('/<body[^>]*>\s*<span style="[^"]*display: ?none[^"]*">(.*?)<\/span>/s', $html, $preview);
 
-    expect($html)->toMatch('/<body[^>]*>\s*<span style="[^"]*display: ?none[^"]*">'.preg_quote(e($preheader), '/').'/')
+    expect(html_entity_decode($preview[1] ?? '', ENT_QUOTES | ENT_HTML5))
+        ->toStartWith("Accept your invitation to join O'Connor & Sons on ".config('app.name').'.')
         ->and($html)->toContain('src="cid:'.config('branding.logo_cid').'" alt=""');
 });
