@@ -39,17 +39,42 @@ export function syncServiceWorker(): void {
 }
 
 /**
+ * How long the self-removing worker gets to take over before the page removes
+ * the old one itself. It usually takes well under a second.
+ */
+export const TAKEOVER_TIMEOUT_MS = 2000;
+
+/**
  * Updating swaps in the self-removing worker the server now serves, which takes
  * this tab off the old worker at once, then deletes the caches and
  * unregisters. Unregistering alone would leave the old worker serving (and
- * caching for) this tab until it closes.
+ * caching for) this tab until it closes, so it is only the fallback.
  */
 async function removeServiceWorker(): Promise<void> {
     const registrations = await navigator.serviceWorker.getRegistrations();
 
-    await Promise.all(
-        registrations.map((registration) =>
-            registration.update().catch(() => registration.unregister()),
-        ),
-    );
+    await Promise.all(registrations.map(removeRegistration));
+}
+
+async function removeRegistration(
+    registration: ServiceWorkerRegistration,
+): Promise<void> {
+    try {
+        await registration.update();
+    } catch {
+        await registration.unregister();
+
+        return;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, TAKEOVER_TIMEOUT_MS));
+
+    // Chromium can leave the new worker waiting behind the old one although it
+    // asks to take over at once, and then the old one stays for as long as the
+    // tab does. Its caches go with it.
+    if (registration.installing || registration.waiting) {
+        await registration.unregister();
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+    }
 }
