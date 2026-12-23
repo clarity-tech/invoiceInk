@@ -2,10 +2,12 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\EmailDeliveryStatus;
 use App\Enums\InvoiceStatus;
 use App\Mcp\Concerns\ResolvesActingOrganization;
 use App\Models\Invoice;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -16,8 +18,8 @@ use Laravel\Mcp\Server\Tool;
 
 #[Description(
     'Search invoices and estimates for the current organization. Filter by type, status, customer '
-    .'name, issue-date range, or overdue-only, and sort by date or amount. Returns a summary row per '
-    .'document; use get-invoice for line items and payment history.'
+    .'name, issue-date range, overdue-only, or whether it was emailed, and sort by date or amount. '
+    .'Returns a summary row per document; use get-invoice for line items, payments and email history.'
 )]
 #[Name('list-invoices')]
 class ListInvoicesTool extends Tool
@@ -39,6 +41,7 @@ class ListInvoicesTool extends Tool
             'overdue' => 'boolean',
             'issued_from' => 'date',
             'issued_to' => 'date|after_or_equal:issued_from',
+            'emailed' => 'boolean',
             'sort' => 'in:newest,oldest,largest,smallest',
             'limit' => 'integer|min:1|max:100',
         ], [
@@ -87,6 +90,16 @@ class ListInvoicesTool extends Tool
 
         if (isset($validated['issued_to'])) {
             $query->whereDate('issued_at', '<=', $validated['issued_to']);
+        }
+
+        // Both answers filter, so "false" must not read as "not given".
+        if (isset($validated['emailed'])) {
+            $sent = fn (Builder $deliveries) => $deliveries->aboutTheDocument()
+                ->where('status', EmailDeliveryStatus::SENT);
+
+            $validated['emailed']
+                ? $query->whereHas('emailDeliveries', $sent)
+                : $query->whereDoesntHave('emailDeliveries', $sent);
         }
 
         match ($validated['sort'] ?? 'newest') {
@@ -154,6 +167,11 @@ class ListInvoicesTool extends Tool
 
             'issued_to' => $schema->string()
                 ->description('Latest issue date, inclusive (YYYY-MM-DD).'),
+
+            'emailed' => $schema->boolean()
+                ->description('true: only documents emailed from the app (a payment thank-you does not count). '
+                    .'false: only those never emailed from it, drafts included unless "status" says otherwise. A '
+                    .'document shared by link or file outside the app counts as never emailed.'),
 
             'sort' => $schema->string()
                 ->enum(['newest', 'oldest', 'largest', 'smallest'])

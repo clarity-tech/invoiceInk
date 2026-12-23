@@ -5,8 +5,11 @@ use App\Mcp\Tools\GetInvoiceTool;
 use App\Mcp\Tools\ListCustomersTool;
 use App\Mcp\Tools\ListInvoicesTool;
 use App\Mcp\Tools\ListOrganizationsTool;
+use App\Mcp\Tools\ListPaymentsTool;
 use App\Mcp\Tools\OutstandingReportTool;
 use App\Mcp\Tools\RevenueSummaryTool;
+use App\Mcp\Tools\TaxSummaryTool;
+use App\Mcp\Tools\TopItemsTool;
 use App\Models\Organization;
 use App\Models\Payment;
 use App\Models\User;
@@ -86,6 +89,9 @@ $allTools = [
     'list-customers' => ListCustomersTool::class,
     'outstanding-report' => OutstandingReportTool::class,
     'revenue-summary' => RevenueSummaryTool::class,
+    'tax-summary' => TaxSummaryTool::class,
+    'list-payments' => ListPaymentsTool::class,
+    'top-items' => TopItemsTool::class,
 ];
 
 foreach ($allTools as $toolName => $toolClass) {
@@ -205,6 +211,82 @@ test('outstanding-report totals only this organization\'s balances', function ()
 });
 
 /*
+| Both rivals billed one invoice with the same subtotal and lines, so a leak
+| shows as a doubled count and total. Each tool is asked both as a signed-in
+| user and the stdio way, where only the configured email names one.
+*/
+
+dataset('transports', ['signed in', 'local stdio']);
+
+/** @param  array<string, mixed>  $arguments */
+function askAsMine(Organization $mine, string $transport, string $tool, array $arguments = [])
+{
+    if ($transport === 'signed in') {
+        return InvoicingServer::actingAs($mine->owner)->tool($tool, $arguments);
+    }
+
+    config()->set('mcp.local_user_email', $mine->owner->email);
+    expect(auth()->check())->toBeFalse();
+
+    return InvoicingServer::tool($tool, $arguments);
+}
+
+test('tax-summary adds up only this organization\'s invoices', function (string $transport) {
+    [$mine] = twoRivalOrganizations();
+
+    askAsMine($mine, $transport, TaxSummaryTool::class)
+        ->assertOk()
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('organization', 'Mine Ltd')
+            ->where('by_currency.0.invoice_count', 1)
+            ->where('by_currency.0.taxable_value_cents', 10000)
+            ->where('by_currency.0.tax_cents', 1800)
+            ->etc());
+})->with('transports');
+
+test('list-payments lists only this organization\'s payments', function (string $transport) {
+    [$mine] = twoRivalOrganizations();
+
+    askAsMine($mine, $transport, ListPaymentsTool::class)
+        ->assertOk()
+        ->assertSee('INV-MINE-001')
+        ->assertDontSee(['INV-THEIRS-001', 'Their Customer'])
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('matching_count', 1)
+            ->where('by_currency.0.amount_cents', 5000)
+            ->where('credited_total.amount_cents', 5000)
+            ->etc());
+})->with('transports');
+
+test('list-payments filters cannot reach another organization\'s payments', function (string $transport, array $filter) {
+    [$mine] = twoRivalOrganizations();
+
+    askAsMine($mine, $transport, ListPaymentsTool::class, $filter)
+        ->assertOk()
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('matching_count', 0)
+            ->where('payments', [])
+            ->where('by_currency', [])
+            ->where('credited_total.amount_cents', 0)
+            ->etc());
+})->with('transports')->with([
+    'their invoice number' => [['invoice_number' => 'INV-THEIRS-001']],
+    'their customer' => [['customer' => 'Their Customer']],
+]);
+
+test('top-items ranks only this organization\'s lines', function (string $transport) {
+    [$mine] = twoRivalOrganizations();
+
+    askAsMine($mine, $transport, TopItemsTool::class)
+        ->assertOk()
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('organization', 'Mine Ltd')
+            ->where('by_currency.0.total_cents', 10000)
+            ->where('by_currency.0.items.0.invoice_count', 1)
+            ->etc());
+})->with('transports');
+
+/*
 |--------------------------------------------------------------------------
 | Fail closed on a user without a current organization
 |--------------------------------------------------------------------------
@@ -260,7 +342,11 @@ test('a signed-in client reaches the web MCP endpoint', function () {
         'method' => 'tools/list',
     ])
         ->assertOk()
-        ->assertSee('list-invoices');
+        // All on the first page of tools/list, which holds 15.
+        ->assertSee([
+            'list-organizations', 'list-invoices', 'get-invoice', 'list-customers', 'outstanding-report',
+            'revenue-summary', 'tax-summary', 'list-payments', 'top-items',
+        ]);
 });
 
 test('the web endpoint is not registered at all when the flag is off', function () {

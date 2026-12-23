@@ -54,6 +54,20 @@ enum EmailTemplateType: string
     }
 
     /**
+     * The templates that chase a document of this type. A document can carry
+     * the other type's emails, when an estimate was edited into an invoice, so
+     * ask for the type it is now.
+     *
+     * @return list<self>
+     */
+    public static function remindersFor(string $documentType): array
+    {
+        return $documentType === 'estimate'
+            ? [self::EstimateReminder]
+            : [self::InvoiceReminder, self::InvoiceOverdue, self::CustomerReminder];
+    }
+
+    /**
      * @return array<self>
      */
     public static function forDocumentType(string $type): array
