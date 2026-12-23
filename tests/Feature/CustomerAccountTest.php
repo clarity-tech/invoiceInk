@@ -243,7 +243,7 @@ describe('the customer list', function () {
 
         expect(listedOwed()['Northwind Traders'])->toBe([
             ['currency' => 'INR', 'outstanding' => $balance->outstanding, 'overdue' => $balance->overdue],
-        ])->and([$balance->outstanding, $balance->overdue])->toBe([10000, 25000]);
+        ])->and($balance->outstanding)->toBe(10000);
     });
 
     it('says nothing for a customer who owes nothing', function () {

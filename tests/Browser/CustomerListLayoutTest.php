@@ -55,12 +55,12 @@ it('renders the customer list actions without clipping at desktop width', functi
         'setup_completed_at' => now(),
     ], [], $user);
 
-    // Worst case: the longest name, a long email, a real phone (the seeded demo data
-    // uses "-", which understates the width), a long two-part location summary and a
-    // large balance.
+    // Worst case: the longest name, a long email, a mobile (it gets a WhatsApp link
+    // beside it, and the seeded demo data uses "-", which understates the width), a
+    // long two-part location summary and a large balance.
     $riverbend = createCustomerWithLocation([
         'name' => 'Riverbend Institute of Medical Sciences Limited',
-        'phone' => '+914012345678',
+        'phone' => '+919812345678',
         'phone_country' => 'IN',
         'emails' => new ContactCollection([['name' => 'Accounts Payable', 'email' => 'accounts.payable@riverbend-hospitals.test']]),
     ], [

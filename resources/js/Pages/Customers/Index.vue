@@ -435,7 +435,7 @@ function otherLocations(customer: ListedCustomer): string {
                                     <a
                                         v-if="primaryEmail(customer)"
                                         :href="`mailto:${primaryEmail(customer)}`"
-                                        class="block truncate rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:max-w-32 lg:max-w-40 xl:max-w-60"
+                                        class="block truncate rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:max-w-24 lg:max-w-36 xl:max-w-60"
                                         :title="primaryEmail(customer)"
                                     >
                                         {{ primaryEmail(customer) }}
