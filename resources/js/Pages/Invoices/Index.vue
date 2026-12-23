@@ -662,10 +662,17 @@ const tabs: { key: Tab; label: string }[] = [
                     <tbody
                         class="block divide-y divide-border bg-card md:table-row-group md:[&>tr>td]:py-2.5"
                     >
+                        <!--
+                            The whole row opens the document. `relative` makes
+                            the row the box the number link's ::after stretches
+                            over, so a click anywhere on it lands on a real
+                            link: Cmd/Ctrl- and middle-click open a new tab,
+                            and the status bar shows where it goes.
+                        -->
                         <tr
                             v-for="invoice in invoices.data"
                             :key="invoice.id"
-                            class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 px-4 py-3 hover:bg-muted/40 md:table-row md:p-0"
+                            class="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 px-4 py-3 hover:bg-muted/40 has-[:focus-visible]:bg-muted/40 md:table-row md:p-0"
                         >
                             <td
                                 class="col-start-1 row-start-1 whitespace-nowrap md:px-4 md:py-4"
@@ -679,7 +686,7 @@ const tabs: { key: Tab; label: string }[] = [
                                 -->
                                 <Link
                                     :href="`/invoices/${invoice.id}`"
-                                    class="text-sm font-medium text-foreground hover:text-primary-soft-foreground hover:underline"
+                                    class="text-sm font-medium text-foreground after:absolute after:inset-0 hover:text-primary-soft-foreground hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
                                     :aria-label="actionLabel('Open', invoice)"
                                 >
                                     {{ invoice.invoice_number }}
@@ -860,8 +867,13 @@ const tabs: { key: Tab; label: string }[] = [
                                 </div>
                             </td>
                             <td
-                                class="col-span-2 row-start-4 text-sm whitespace-nowrap md:px-4 md:py-4 md:text-right"
+                                class="pointer-events-none relative z-10 col-span-2 row-start-4 text-sm whitespace-nowrap md:px-4 md:py-4 md:text-right [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
                             >
+                                <!--
+                                    Above the row's link, so its own controls
+                                    still get their clicks; the gaps between
+                                    them let a click through to the row.
+                                -->
                                 <!--
                                     Six coloured links per row, repeated down
                                     the page, made the list read as a control
