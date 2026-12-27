@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.44.0](https://github.com/clarity-tech/invoiceInk/compare/v1.43.0...v1.44.0) (2026-12-27)
+
+
+### Features
+
+* download the period's sales, tax and TDS figures for an accountant ([30d7ce1](https://github.com/clarity-tech/invoiceInk/commit/30d7ce1c876778a1eff245137ec4e31fb183f861))
+* let connected assistants read tax, payments, top items and email history ([00f879f](https://github.com/clarity-tech/invoiceInk/commit/00f879f8dcfbadfe5ae1279472b352eccdfc60f2))
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the frontend-dev group across 1 directory with 4 updates ([ca9b56f](https://github.com/clarity-tech/invoiceInk/commit/ca9b56f770dc78180c491068e65567a850e56004))
+* remove the service worker even when the removal worker gets stuck ([2721946](https://github.com/clarity-tech/invoiceInk/commit/2721946ed76abde9e8a3456a32f7da8c28c0931c))
+* show last month, not this one, at the end of a longer month ([429d5c7](https://github.com/clarity-tech/invoiceInk/commit/429d5c7d31b3307aec680d9aacc86339e5de9516))
+
 ## [1.43.0](https://github.com/clarity-tech/invoiceInk/compare/v1.42.2...v1.43.0) (2026-12-23)
 
 
