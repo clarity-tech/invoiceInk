@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\EmailTemplateType;
 use App\Mail\Templates\DefaultEmailTemplates;
+use App\Mail\Templates\EmailBodyFormatter;
 use App\Mail\Templates\EmailTemplateService;
 use App\Mail\Templates\TemplateVariableResolver;
 use App\Models\Invoice;
@@ -126,7 +127,7 @@ class EmailTemplateController extends Controller
 
         return response()->json([
             'subject' => TemplateVariableResolver::render($request->subject, $variables),
-            'body' => TemplateVariableResolver::render($request->body, $variables),
+            'body' => EmailBodyFormatter::format(TemplateVariableResolver::render($request->body, $variables)),
         ]);
     }
 

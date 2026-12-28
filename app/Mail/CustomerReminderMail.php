@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Mail\Concerns\AppendsBrandSubjectTag;
 use App\Mail\Concerns\BuildsInvoiceMarkup;
 use App\Mail\Concerns\EmbedsBrandLogo;
+use App\Mail\Templates\EmailBodyFormatter;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\ValueObjects\ContactCollection;
@@ -84,7 +85,7 @@ class CustomerReminderMail extends Mailable
             'preheader' => trans_choice('messages.reminder.preheader', $invoices->count(), [
                 'amount' => $totals->first()['amount'],
             ]),
-            'customBody' => $this->customBody,
+            'customBody' => EmailBodyFormatter::format($this->customBody),
             'organization' => $organization,
             'location' => $organization?->primaryLocation,
             'expiresAt' => $expiresAt,

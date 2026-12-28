@@ -7,6 +7,7 @@ use App\Enums\EmailTemplateType;
 use App\Mail\Concerns\AppendsBrandSubjectTag;
 use App\Mail\Concerns\BuildsInvoiceMarkup;
 use App\Mail\Concerns\EmbedsBrandLogo;
+use App\Mail\Templates\EmailBodyFormatter;
 use App\Mail\Templates\EmailTemplateService;
 use App\Models\Invoice;
 use App\ValueObjects\ContactCollection;
@@ -94,7 +95,7 @@ class DocumentMailer extends Mailable
      */
     public function renderHtml(): string
     {
-        $body = $this->customBody ?? $this->resolveDefaultBody();
+        $body = EmailBodyFormatter::format($this->customBody ?? $this->resolveDefaultBody());
         $shareLink = $this->invoice->shareLink();
 
         $html = view('emails.custom-document', [
