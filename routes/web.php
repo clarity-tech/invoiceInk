@@ -151,7 +151,7 @@ Route::middleware([
         Route::post('customers/{customer}/locations/{location}/restore', [CustomerController::class, 'restoreLocation'])->name('customers.locations.restore')->withTrashed();
         Route::delete('customers/{customer}/locations/{location}/force', [CustomerController::class, 'forceDestroyLocation'])->name('customers.locations.force-destroy')->withTrashed();
         Route::post('customers/{customer}/primary-location/{location}', [CustomerController::class, 'setPrimaryLocation'])->name('customers.primary-location');
-        Route::post('customers/{customer}/send-reminder', [CustomerReminderController::class, 'store'])->name('customers.send-reminder');
+        Route::post('customers/{customer}/send-reminder', [CustomerReminderController::class, 'store'])->middleware('throttle:emails')->name('customers.send-reminder');
         Route::post('customers/{customer}/reminder-draft', [CustomerReminderDraftController::class, 'store'])->middleware('throttle:email-drafts')->name('customers.reminder-draft');
         Route::get('customers/{customer}/terms', [CustomerTermsController::class, 'show'])->whereNumber('customer')->name('customers.terms');
         Route::get('customers/{customer}/statement', [CustomerStatementController::class, 'show'])->whereNumber('customer')->name('customers.statement');
@@ -180,7 +180,7 @@ Route::middleware([
         Route::get('/invoices/{invoice}/edit', [InvoiceController::class, 'edit'])->name('invoices.edit');
         Route::put('/invoices/{invoice}', [InvoiceController::class, 'update'])->name('invoices.update');
         Route::get('/estimates/create', [InvoiceController::class, 'create'])->name('estimates.create');
-        Route::post('/invoices/{invoice}/send-email', [InvoiceController::class, 'sendEmail'])->name('invoices.send-email');
+        Route::post('/invoices/{invoice}/send-email', [InvoiceController::class, 'sendEmail'])->middleware('throttle:emails')->name('invoices.send-email');
         Route::get('/invoices/{invoice}/email-status', [InvoiceEmailStatusController::class, 'show'])->name('invoices.email-status');
         Route::post('/invoices/{invoice}/email-warm-up', [EmailWorkerWarmUpController::class, 'store'])->middleware('throttle:20,1')->name('invoices.email-warm-up');
         Route::post('/invoices/{invoice}/email-draft', [InvoiceEmailDraftController::class, 'store'])->middleware('throttle:email-drafts')->name('invoices.email-draft');

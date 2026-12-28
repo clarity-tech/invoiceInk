@@ -9,6 +9,7 @@ use App\Mail\CustomerReminderMail;
 use App\Models\Customer;
 use App\Models\EmailDelivery;
 use App\Models\Invoice;
+use App\Rules\WithinRecipientLimit;
 use App\Services\CustomerReminders;
 use App\ValueObjects\ContactCollection;
 use Illuminate\Database\Eloquent\Collection;
@@ -28,7 +29,7 @@ class CustomerReminderController extends Controller
         $this->authorize('view', $customer);
 
         $validated = $request->validate([
-            'recipients' => ['required', 'array', 'min:1'],
+            'recipients' => ['required', 'array', 'min:1', new WithinRecipientLimit($request->input('cc'))],
             'recipients.*' => ['required', 'email'],
             'cc' => ['nullable', 'array'],
             'cc.*' => ['nullable', 'email'],

@@ -189,4 +189,23 @@ return [
 
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Email Sending Limits
+    |--------------------------------------------------------------------------
+    |
+    | How many documents and reminders one user can send in an hour, counted
+    | together, and how many addresses one of those emails can go to, with To
+    | and Cc counted together.
+    |
+    */
+
+    'email_limits' => [
+
+        'per_hour' => (int) env('EMAILS_PER_HOUR', 50),
+
+        'recipients' => (int) env('EMAIL_MAX_RECIPIENTS', 20),
+
+    ],
+
 ];
