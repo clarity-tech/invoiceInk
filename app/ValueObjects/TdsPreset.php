@@ -2,6 +2,8 @@
 
 namespace App\ValueObjects;
 
+use App\Enums\Country;
+use App\Models\Invoice;
 use Illuminate\Contracts\Support\Arrayable;
 
 /**
@@ -42,6 +44,37 @@ readonly class TdsPreset implements Arrayable
             new self('194J', 'Technical', 200),
             new self('194J', 'Professional', 1000),
         ];
+    }
+
+    /**
+     * The rates offered for a payment on this invoice: none unless the seller
+     * is in India and the customer is not overseas.
+     *
+     * @return list<self>
+     */
+    public static function forInvoice(Invoice $invoice): array
+    {
+        $organization = $invoice->organization;
+
+        if ($organization?->country_code !== Country::IN || $invoice->customer?->isOverseas()) {
+            return [];
+        }
+
+        return self::forPayeePan($organization->pan());
+    }
+
+    /**
+     * What this rate takes off the balance of the invoice: TDS is on the
+     * subtotal, before GST, for the whole invoice, less what earlier payments
+     * already withheld, and never more than is still owed.
+     */
+    public function deductionOn(Invoice $invoice): int
+    {
+        $balance = max(0, $invoice->total - $invoice->amount_paid);
+        $onInvoice = (int) round($invoice->subtotal * $this->rateBasisPoints / 10000);
+        $withheld = (int) $invoice->payments()->sum('tds_amount');
+
+        return min($balance, max(0, $onInvoice - $withheld));
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Models\InvoiceItem;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\PartyName;
 use App\ValueObjects\DraftReferenceLine;
 use App\ValueObjects\InvoiceDraft;
 use App\ValueObjects\InvoiceDraftContext;
@@ -613,23 +614,9 @@ class InvoiceDraftBuilder
         return $term($days) ? $today->addDays($days)->toDateString() : null;
     }
 
-    /**
-     * A negative amount, such as a discount line, has no place on a line item
-     * here, so it is left for the person to handle rather than flipped.
-     */
     private function toMinorUnits(mixed $amount): ?int
     {
-        if (str_contains((string) $amount, '-')) {
-            return null;
-        }
-
-        $clean = preg_replace('/[^0-9.]/', '', (string) $amount);
-
-        if ($clean === '' || ! is_numeric($clean)) {
-            return null;
-        }
-
-        return (int) round((float) $clean * 100);
+        return Currency::minorUnitsFrom($amount);
     }
 
     private function normalizeTaxNumber(?string $taxNumber): string
@@ -642,9 +629,6 @@ class InvoiceDraftBuilder
      */
     private function normalizeName(?string $name): string
     {
-        $words = preg_split('/[^a-z0-9]+/', Str::lower((string) $name), -1, PREG_SPLIT_NO_EMPTY);
-        $legalForms = ['the', 'pvt', 'private', 'ltd', 'limited', 'llp', 'llc', 'inc', 'co', 'company', 'corp', 'corporation', 'fze', 'fzco', 'gmbh'];
-
-        return implode(' ', array_diff($words, $legalForms));
+        return PartyName::normalize($name);
     }
 }

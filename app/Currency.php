@@ -51,6 +51,29 @@ enum Currency: string
         return self::INR;
     }
 
+    /**
+     * What a document wrote as an amount, such as "2,500.00" or "₹2500", in
+     * minor units, or null when it is not a positive amount.
+     *
+     * A negative one, such as a discount line or a debit on a bank statement,
+     * has no place where this is used, so it is left for the person to handle
+     * rather than flipped.
+     */
+    public static function minorUnitsFrom(mixed $amount): ?int
+    {
+        if (str_contains((string) $amount, '-')) {
+            return null;
+        }
+
+        $clean = preg_replace('/[^0-9.]/', '', (string) $amount);
+
+        if ($clean === '' || ! is_numeric($clean)) {
+            return null;
+        }
+
+        return (int) round((float) $clean * 100);
+    }
+
     public static function options(): array
     {
         return collect(self::cases())

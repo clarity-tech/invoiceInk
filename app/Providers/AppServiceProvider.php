@@ -63,6 +63,15 @@ class AppServiceProvider extends ServiceProvider
                 'errors' => ['suggestion' => [__('messages.item_suggestion.rate_limited')]],
             ], 422)));
 
+        // Each suggestion is a paid call too. The Record Payment dialog stays
+        // open and reads JSON, so the refusal is JSON.
+        RateLimiter::for('payment-suggestions', fn (Request $request) => Limit::perHour(config('services.payment_suggestions.per_hour'))
+            ->by($request->user()?->id ?: $request->ip())
+            ->response(fn () => response()->json([
+                'message' => __('messages.payment_suggestion.rate_limited'),
+                'errors' => ['suggestion' => [__('messages.payment_suggestion.rate_limited')]],
+            ], 422)));
+
         RateLimiter::for('email-drafts', fn (Request $request) => Limit::perHour(config('services.email_drafts.per_hour'))
             ->by($request->user()?->id ?: $request->ip())
             ->response(fn () => response()->json([
