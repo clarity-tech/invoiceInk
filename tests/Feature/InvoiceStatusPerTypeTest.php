@@ -152,8 +152,9 @@ describe('saving an existing document', function () {
     it('does not let an accepted estimate be saved as an accepted invoice', function () {
         $estimate = createInvoiceWithItems(['type' => 'estimate', 'status' => 'accepted'], null, $this->organization, $this->customer);
 
+        // Refused at the type: a document's type is fixed once it is saved.
         $this->put(route('invoices.update', $estimate), statusFormPayload($this, 'invoice', 'accepted'))
-            ->assertSessionHasErrors('status');
+            ->assertSessionHasErrors('type');
 
         expect($estimate->fresh())
             ->type->toBe('estimate')
