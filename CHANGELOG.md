@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.44.1](https://github.com/clarity-tech/invoiceInk/compare/v1.44.0...v1.44.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **email:** keep email bodies to the formatting the editor offers ([178bc71](https://github.com/clarity-tech/invoiceInk/commit/178bc71b3625d55cfb78ddabdabe4d8e89137178)), refs [#266](https://github.com/clarity-tech/invoiceInk/issues/266)
+
 ## [1.44.0](https://github.com/clarity-tech/invoiceInk/compare/v1.43.0...v1.44.0) (2026-12-27)
 
 
