@@ -26,6 +26,7 @@
         "propaganistas/laravel-phone": "^6.0",
         "spatie/laravel-medialibrary": "^11.21",
         "stackkit/laravel-google-cloud-tasks-queue": "^6.0",
+        "symfony/html-sanitizer": "^8.2",
         "theriddleofenigma/laravel-google-chat-log": "^3.2"
     },
     "require-dev": {
