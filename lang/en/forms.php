@@ -228,6 +228,8 @@ return [
         'invalid_number' => 'Please enter a valid number',
         'invalid_date' => 'Please enter a valid date',
         'invalid_svg' => 'The uploaded SVG could not be processed safely. Please try a different file.',
+        'upi_id' => 'Enter the UPI ID as your UPI app shows it, such as name@bank.',
+        'bank_name_with_upi_id' => 'Add the bank name too: the UPI ID is saved with your bank details.',
         'exchange_rate_unavailable' => 'No :from to :to exchange rate is available for :date, so this document cannot be converted to your organization\'s currency. Try again shortly, or pick a different issue date.',
         'received_amount_same_currency' => 'The amount received only applies to an invoice in a currency other than your organization\'s own.',
         'received_amount_needs_cash' => 'Enter the amount paid before the amount received in :currency. A payment of TDS alone has none.',
