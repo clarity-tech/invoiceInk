@@ -7,7 +7,10 @@ use App\Mcp\Tools\ListInvoicesTool;
 use App\Mcp\Tools\ListOrganizationsTool;
 use App\Mcp\Tools\OutstandingReportTool;
 use App\Mcp\Tools\RevenueSummaryTool;
+use App\Models\Invoice;
+use App\Models\Organization;
 use App\Models\Payment;
+use App\Services\DashboardFigures;
 use Illuminate\Testing\Fluent\AssertableJson;
 
 /*
@@ -165,6 +168,22 @@ test('get-invoice returns line items and payments', function () {
             ->where('totals.balance_cents', 8800)
             ->where('payments.0.amount_cents', 2400)
             ->where('payments.0.tds_amount_cents', 600)
+            ->etc());
+});
+
+test('get-invoice states a line total before tax, as its cents do', function () {
+    $organization = createOrganizationWithLocation();
+    createInvoiceWithItems(['invoice_number' => 'INV-4003'], [
+        ['description' => 'Retainer', 'quantity' => 2, 'unit_price' => 5000, 'tax_rate' => 1800],
+    ], $organization);
+
+    InvoicingServer::actingAs($organization->owner)
+        ->tool(GetInvoiceTool::class, ['identifier' => 'INV-4003'])
+        ->assertOk()
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('items.0.line_total_cents', 10000)
+            ->where('items.0.line_total', '₹100.00')
+            ->where('items.0.tax_amount_cents', 1800)
             ->etc());
 });
 
@@ -464,4 +483,105 @@ test('revenue-summary rejects a range that ends before it starts', function () {
             'to' => now()->subMonth()->toDateString(),
         ])
         ->assertHasErrors();
+});
+
+/**
+ * One payment counts towards what was collected, on a sent invoice; the other
+ * three are on documents that do not. All four invoices are a year old, so only
+ * their payments fall in this month.
+ */
+function organizationWithPaymentsThatDoNotCount(): Organization
+{
+    $organization = createOrganizationWithLocation();
+
+    $paid = function (array $attributes, int $amount) use ($organization): Invoice {
+        $invoice = createInvoiceWithItems(
+            ['status' => 'sent', 'issued_at' => now()->subYear(), ...$attributes],
+            null,
+            $organization,
+        );
+        Payment::factory()->forInvoice($invoice)->create([
+            'amount' => $amount,
+            'tds_amount' => intdiv($amount, 10),
+            'payment_date' => now(),
+        ]);
+
+        return $invoice;
+    };
+
+    $paid([], 1000);
+    $paid(['status' => 'void'], 2000);
+    $paid(['type' => 'estimate'], 4000);
+    $paid([], 8000)->delete();
+
+    return $organization;
+}
+
+test('revenue-summary does not count a draft as invoiced', function () {
+    $organization = createOrganizationWithLocation();
+
+    foreach (['sent' => 10000, 'draft' => 90000] as $status => $total) {
+        createInvoiceWithItems([
+            'status' => $status, 'issued_at' => now(), 'total' => $total, 'amount_paid' => 0,
+        ], null, $organization);
+    }
+
+    InvoicingServer::actingAs($organization->owner)
+        ->tool(RevenueSummaryTool::class, ['period' => 'this_month'])
+        ->assertOk()
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('by_currency.0.invoiced_cents', 10000)
+            ->where('by_currency.0.invoiced_document_count', 1)
+            ->where('by_currency.0.outstanding_on_period_invoices_cents', 10000)
+            ->etc());
+});
+
+test('revenue-summary does not count payments on voided or deleted documents as collected', function () {
+    $organization = organizationWithPaymentsThatDoNotCount();
+
+    InvoicingServer::actingAs($organization->owner)
+        ->tool(RevenueSummaryTool::class, ['period' => 'this_month'])
+        ->assertOk()
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('by_currency.0.collected_cents', 1000)
+            ->where('by_currency.0.collected_payment_count', 1)
+            ->where('by_currency.0.tds_withheld_cents', 100)
+            ->etc());
+});
+
+test('revenue-summary counts what the dashboard counts', function () {
+    $organization = organizationWithPaymentsThatDoNotCount();
+    createInvoiceWithItems(['status' => 'sent', 'issued_at' => now(), 'total' => 30000], null, $organization);
+    createInvoiceWithItems(['status' => 'draft', 'issued_at' => now(), 'total' => 70000], null, $organization);
+
+    $figures = app(DashboardFigures::class);
+    $dashboard = $figures->stats($figures->range('this_month'), $organization);
+
+    InvoicingServer::actingAs($organization->owner)
+        ->tool(RevenueSummaryTool::class, ['period' => 'this_month'])
+        ->assertOk()
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('by_currency.0.invoiced_cents', $dashboard['total_revenue'])
+            ->where('by_currency.0.invoiced_document_count', $dashboard['invoice_count'])
+            // The dashboard's Collected includes TDS; the tool states it apart.
+            ->where('by_currency.0.collected_cents', $dashboard['total_collected'] - 100)
+            ->where('by_currency.0.tds_withheld_cents', 100)
+            ->where('by_currency.0.collected_payment_count', $dashboard['payment_count'])
+            ->etc());
+});
+
+test('revenue-summary stays inside the organization over the local stdio server', function () {
+    $mine = organizationWithPaymentsThatDoNotCount();
+    organizationWithPaymentsThatDoNotCount();
+
+    config()->set('mcp.local_user_email', $mine->owner->email);
+    expect(auth()->check())->toBeFalse();
+
+    InvoicingServer::tool(RevenueSummaryTool::class, ['period' => 'this_month'])
+        ->assertOk()
+        ->assertStructuredContent(fn (AssertableJson $json) => $json
+            ->where('organization', $mine->name)
+            ->where('by_currency.0.collected_cents', 1000)
+            ->where('by_currency.0.collected_payment_count', 1)
+            ->etc());
 });
