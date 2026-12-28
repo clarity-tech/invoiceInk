@@ -195,6 +195,11 @@ return [
         'rate_limited' => 'You have written a lot of emails with AI in the last hour. Try again later.',
     ],
 
+    'email_limit' => [
+        'rate_limited' => 'You have sent a lot of emails in the last hour. Try again later.',
+        'too_many_recipients' => 'An email can go to at most :limit addresses, including Cc.',
+    ],
+
     'inky' => [
         'unavailable' => 'Inky is turned off for this organization.',
         'not_found' => 'That conversation, invoice or customer was not found.',

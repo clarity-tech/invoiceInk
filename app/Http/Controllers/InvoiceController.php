@@ -21,6 +21,7 @@ use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Payment;
 use App\Models\PaymentActivity;
+use App\Rules\WithinRecipientLimit;
 use App\Services\CustomerReminders;
 use App\Services\DocumentTermsResolver;
 use App\Services\EstimateToInvoiceConverter;
@@ -733,7 +734,7 @@ class InvoiceController extends Controller
         $this->authorize('send', $invoice);
 
         $validated = $request->validate([
-            'recipients' => ['required', 'array', 'min:1'],
+            'recipients' => ['required', 'array', 'min:1', new WithinRecipientLimit($request->input('cc'))],
             'recipients.*' => ['required', 'email'],
             'cc' => ['nullable', 'array'],
             'cc.*' => ['nullable', 'email'],
