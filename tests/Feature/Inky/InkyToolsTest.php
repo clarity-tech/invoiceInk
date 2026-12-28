@@ -7,10 +7,12 @@ use App\Ai\Inky\Masker;
 use App\Ai\Tools\BusinessSnapshotTool;
 use App\Ai\Tools\CustomerPaymentHabitsTool;
 use App\Ai\Tools\CustomersOwingTool;
+use App\Ai\Tools\FindEstimatesTool;
 use App\Ai\Tools\FindInvoicesTool;
 use App\Ai\Tools\InkyTool;
 use App\Ai\Tools\MonthlyTrendTool;
 use App\Ai\Tools\OutstandingAgingTool;
+use App\Ai\Tools\PaymentsReceivedTool;
 use App\Ai\Tools\TaxSummaryTool;
 use App\Ai\Tools\TopItemsTool;
 use App\Enums\EmailTemplateType;
@@ -524,4 +526,128 @@ it('gives every tool its own name and a label to show while it runs', function (
     expect($tools->map->name()->unique())->toHaveCount(6)
         ->and($tools->map->label()->filter()->unique())->toHaveCount(6)
         ->and($tools->every(fn (InkyTool $tool) => $tool->description() !== ''))->toBeTrue();
+});
+
+describe('payments_received', function () {
+    function inkyPayment(Invoice $invoice, int $amount, string $date, array $attributes = []): Payment
+    {
+        return Payment::create(array_merge([
+            'invoice_id' => $invoice->id,
+            'amount' => $amount,
+            'currency' => $invoice->currency,
+            'payment_date' => $date,
+            'payment_method' => 'bank_transfer',
+        ], $attributes));
+    }
+
+    it('lists what came in this month, newest first, with totals per currency', function () {
+        $invoice = inkyInvoice([], $this->northwind, 'INV-1');
+        $dirhams = inkyInvoice(['currency' => 'AED'], $this->lakeside, 'INV-2');
+        inkyPayment($invoice, 3000, '2026-12-01', ['tds_amount' => 500, 'payment_method' => 'upi']);
+        inkyPayment($dirhams, 4000, '2026-12-03', ['payment_method' => null]);
+        inkyPayment($invoice, 9999, '2026-11-30');
+        $void = inkyInvoice(['status' => InvoiceStatus::VOID], $this->northwind, 'INV-3');
+        inkyPayment($void, 8888, '2026-12-02');
+
+        [$result, $figures] = runInkyTool(PaymentsReceivedTool::class);
+
+        expect($result['matching'])->toBe(2)
+            ->and(array_column($result['payments'], 'invoice'))->toBe(['INV-2', 'INV-1'])
+            ->and(array_column($result['payments'], 'method'))->toBe([null, 'UPI'])
+            ->and(array_map(fn (array $total) => [$total['currency'], $total['received']['minor'], $total['tds_withheld']['minor']], $result['total_by_currency']))
+            ->toBe([['AED', 4000, 0], ['INR', 3000, 500]])
+            ->and($figures[0]['rows'][0]['cells']['customer'])->toBe('Lakeside Clinic')
+            ->and(array_column($figures[0]['columns'], 'key'))->toContain('tds');
+    });
+
+    it('looks at all time for one invoice number', function () {
+        inkyPayment(inkyInvoice([], $this->northwind, 'INV-25009'), 3000, '2025-06-10');
+        inkyPayment(inkyInvoice([], $this->northwind, 'INV-26001'), 4000, '2026-12-02');
+
+        [$result] = runInkyTool(PaymentsReceivedTool::class, ['number' => '25009']);
+
+        expect($result['period'])->toBe('All time')
+            ->and(array_column($result['payments'], 'date'))->toBe(['2025-06-10']);
+    });
+
+    it('narrows to one customer and totals more than it lists', function () {
+        $invoice = inkyInvoice(['total' => 90000], $this->northwind, 'INV-1');
+        foreach ([1, 2, 3] as $day) {
+            inkyPayment($invoice, 1000, "2026-12-0{$day}");
+        }
+        inkyPayment(inkyInvoice([], $this->lakeside, 'INV-2'), 7000, '2026-12-02');
+
+        [$result, $figures] = runInkyTool(PaymentsReceivedTool::class, ['customer' => 'Customer 1', 'limit' => 2], [$this->northwind]);
+
+        expect($result['matching'])->toBe(3)
+            ->and($result['showing'])->toBe(2)
+            ->and($result['total_by_currency'][0]['received']['minor'])->toBe(3000)
+            ->and($figures[0]['note'])->toBe('Showing 2 of 3');
+    });
+
+    it('calls a method the app does not offer "Other"', function () {
+        inkyPayment(inkyInvoice([], $this->northwind), 100, '2026-12-02', ['payment_method' => 'Cheque from Ramesh']);
+
+        [$result] = runInkyTool(PaymentsReceivedTool::class);
+
+        expect($result['payments'][0]['method'])->toBe('Other');
+    });
+
+    it('shows no figure when nothing came in', function () {
+        [$result, $figures] = runInkyTool(PaymentsReceivedTool::class);
+
+        expect($result['matching'])->toBe(0)->and($result['total_by_currency'])->toBe([])->and($figures)->toBe([]);
+    });
+});
+
+describe('find_estimates', function () {
+    beforeEach(function () {
+        $estimate = fn (string $number, InvoiceStatus $status, string $due, int $total, Customer $customer) => inkyInvoice(
+            ['type' => 'estimate', 'status' => $status, 'due_at' => $due, 'total' => $total, 'subtotal' => $total], $customer, $number,
+        );
+
+        $estimate('EST-1', InvoiceStatus::SENT, '2026-12-20', 1000, $this->northwind);
+        $estimate('EST-2', InvoiceStatus::SENT, '2026-12-04', 2000, $this->lakeside);
+        $estimate('EST-3', InvoiceStatus::SENT, '2026-12-03', 4000, $this->northwind);
+        $estimate('EST-4', InvoiceStatus::ACCEPTED, '2026-11-01', 8000, $this->northwind);
+        $estimate('EST-5', InvoiceStatus::DRAFT, '2026-12-30', 16000, $this->northwind);
+        $estimate('EST-6', InvoiceStatus::VOID, '2026-12-30', 32000, $this->northwind);
+        inkyInvoice([], $this->northwind, 'INV-1');
+    });
+
+    it('tells those awaiting an answer from those past their date', function () {
+        $numbers = fn (string $state) => array_column(runInkyTool(FindEstimatesTool::class, ['state' => $state])[0]['estimates'], 'number');
+
+        // Due today is still awaiting; soonest first.
+        expect($numbers('awaiting'))->toBe(['EST-2', 'EST-1'])
+            ->and($numbers('expired'))->toBe(['EST-3'])
+            ->and($numbers('accepted'))->toBe(['EST-4'])
+            ->and($numbers('draft'))->toBe(['EST-5'])
+            ->and($numbers('void'))->toBe(['EST-6']);
+    });
+
+    it('values what matches, leaving out void ones and invoices', function () {
+        [$result, $figures] = runInkyTool(FindEstimatesTool::class);
+
+        expect($result['matching'])->toBe(5)
+            ->and($result['value_of_matching'][0]['minor'])->toBe(31000)
+            ->and($figures[0]['title'])->toBe('Estimates')
+            ->and($figures[0]['rows'])->toHaveCount(5);
+    });
+
+    it('narrows to a customer and says when one was emailed', function () {
+        $sent = Invoice::where('invoice_number', 'EST-2')->sole();
+        EmailDelivery::factory()->sent()->create([
+            'organization_id' => $this->organization->id,
+            'invoice_id' => $sent->id,
+            'template_type' => EmailTemplateType::EstimateInitial,
+            'sent_at' => '2026-12-02 09:00:00',
+        ]);
+
+        [$result, $figures] = runInkyTool(FindEstimatesTool::class, ['customer' => 'Customer 1'], [$this->lakeside]);
+
+        expect(array_column($result['estimates'], 'last_emailed'))->toBe(['2026-12-02'])
+            ->and($result['estimates'][0]['customer'])->toBe('Customer 1')
+            ->and($figures[0]['rows'][0]['cells']['emailed'])->toBe('2026-12-02');
+    });
 });

@@ -7,10 +7,12 @@ use App\Ai\Inky\MaskOutgoing;
 use App\Ai\Tools\BusinessSnapshotTool;
 use App\Ai\Tools\CustomerPaymentHabitsTool;
 use App\Ai\Tools\CustomersOwingTool;
+use App\Ai\Tools\FindEstimatesTool;
 use App\Ai\Tools\FindInvoicesTool;
 use App\Ai\Tools\InkyTool;
 use App\Ai\Tools\MonthlyTrendTool;
 use App\Ai\Tools\OutstandingAgingTool;
+use App\Ai\Tools\PaymentsReceivedTool;
 use App\Ai\Tools\TaxSummaryTool;
 use App\Ai\Tools\TopItemsTool;
 use App\Models\Organization;
@@ -113,6 +115,8 @@ class Inky implements Agent, Conversational, HasMiddleware, HasTools
             new MonthlyTrendTool($this->run),
             new TaxSummaryTool($this->run),
             new TopItemsTool($this->run),
+            new PaymentsReceivedTool($this->run),
+            new FindEstimatesTool($this->run),
         ];
     }
 
