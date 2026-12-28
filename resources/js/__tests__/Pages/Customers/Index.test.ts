@@ -89,10 +89,12 @@ vi.mock('@inertiajs/vue3', () => ({
 }));
 
 import CustomersIndex from '@/Pages/Customers/Index.vue';
+import type { CustomerOwed } from '@/types';
 
 type CustomerWithCount = ReturnType<typeof makeCustomer> & {
     locations_count: number;
     whatsapp_url?: string | null;
+    owed?: CustomerOwed[];
 };
 
 function makeCustomerWithCount(
@@ -105,7 +107,7 @@ function makeCustomerWithCount(
     } as CustomerWithCount;
 }
 
-const COLUMNS = { email: 2, phone: 3, location: 5 } as const;
+const COLUMNS = { email: 2, phone: 3, location: 5, owes: 6 } as const;
 
 /** One cell of the first customer's row, by column. */
 function cell(
@@ -207,6 +209,45 @@ async function moveToTrash(
         .find((b) => b.text() === 'Move to trash');
     await item!.trigger('click');
 }
+
+describe('Customers/Index balances', () => {
+    function listOwing(owed: CustomerOwed[]) {
+        return mountComponent({
+            customers: makePaginatedCustomers([
+                makeCustomerWithCount({ id: 7, owed }),
+            ]),
+        });
+    }
+
+    it('shows what is owed per currency and links the overdue part to those invoices', () => {
+        const owes = cell(
+            listOwing([
+                { currency: 'INR', outstanding: 4180000, overdue: 3000000 },
+                { currency: 'USD', outstanding: 25000, overdue: 0 },
+            ]),
+            'owes',
+        );
+
+        const rupees = owes.get('[data-testid="owed-INR"]');
+        expect(rupees.text()).toContain('₹41,800.00');
+        expect(rupees.get('a').text()).toBe('₹30,000.00 overdue');
+        expect(rupees.get('a').attributes('href')).toBe(
+            '/invoices?type=invoice&customer=7&currency=INR&overdue=1',
+        );
+
+        // Nothing late, so no second line and no link.
+        const dollars = owes.get('[data-testid="owed-USD"]');
+        expect(dollars.text()).toContain('$250.00');
+        expect(dollars.find('a').exists()).toBe(false);
+    });
+
+    it('says when a customer owes nothing', () => {
+        const owes = cell(listOwing([]), 'owes');
+
+        expect(owes.text()).toContain('Owes nothing');
+        expect(owes.classes()).toContain('hidden');
+    });
+});
 
 describe('Customers/Index', () => {
     beforeEach(() => {

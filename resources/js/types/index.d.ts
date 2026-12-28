@@ -224,6 +224,12 @@ export interface CustomerBalance {
     last_invoice_at: string | null;
 }
 
+/** What a customer owes in one currency, as the customer list shows it. */
+export type CustomerOwed = Pick<
+    CustomerBalance,
+    'currency' | 'outstanding' | 'overdue'
+>;
+
 /** One row of the customer page's document list. */
 export interface CustomerDocument {
     id: number;

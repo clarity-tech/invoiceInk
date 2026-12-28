@@ -17,6 +17,7 @@ use App\Services\CustomerStatements;
 use App\Support\PhoneNumber;
 use App\ValueObjects\ContactCollection;
 use App\ValueObjects\CustomerBalance;
+use App\ValueObjects\CustomerOwed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ use Inertia\Response;
 
 class CustomerController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, CustomerAccount $account): Response
     {
         $this->authorize('viewAny', Customer::class);
 
@@ -46,8 +47,18 @@ class CustomerController extends Controller
             ->latest()
             ->orderBy('id')
             ->paginate(10)
-            ->withQueryString()
-            ->through(fn (Customer $customer) => $customer->append('whatsapp_url'));
+            ->withQueryString();
+
+        // For the page's customers together, so the list costs the same two
+        // queries however many rows it shows.
+        $owed = $account->owedByCustomer($customers->getCollection());
+
+        $customers->through(fn (Customer $customer) => $customer
+            ->append('whatsapp_url')
+            ->setAttribute('owed', array_map(
+                fn (CustomerOwed $balance): array => $balance->toArray(),
+                $owed[$customer->id] ?? [],
+            )));
 
         $organization = $request->user()?->currentTeam;
 
