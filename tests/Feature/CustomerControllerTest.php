@@ -4,6 +4,7 @@ use App\Enums\GstTreatment;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Location;
+use App\Models\RecurringInvoice;
 use App\Models\User;
 use App\Support\Jetstream;
 use App\ValueObjects\ContactCollection;
@@ -759,6 +760,32 @@ test('cannot permanently delete a customer with invoices', function () {
     expect(Customer::withTrashed()->find($customer->id))->not->toBeNull();
 });
 
+test('cannot permanently delete a customer a recurring invoice still uses, archived or not', function (bool $archiveProfile) {
+    $organization = createOrganizationWithLocation();
+    $this->actingAs($organization->owner);
+
+    $customer = createCustomerWithLocation([], [], $organization);
+    $profile = RecurringInvoice::factory()->create([
+        'organization_id' => $organization->id,
+        'customer_id' => $customer->id,
+    ]);
+    if ($archiveProfile) {
+        $profile->delete();
+    }
+    $customer->delete();
+
+    $this->from(route('customers.trash'))
+        ->delete(route('customers.force-destroy', $customer))
+        ->assertRedirect(route('customers.trash'))
+        ->assertSessionHas('error', 'Cannot permanently delete customer with 1 recurring invoice. Delete the recurring invoice first.');
+
+    expect(Customer::withTrashed()->find($customer->id))->not->toBeNull()
+        ->and(Location::withTrashed()->find($customer->primary_location_id))->not->toBeNull();
+})->with([
+    'active profile' => [false],
+    'archived profile' => [true],
+]);
+
 test('invoice list still shows customer name after customer is soft-deleted', function () {
     $organization = createOrganizationWithLocation();
     $customer = createCustomerWithLocation(['name' => 'Will Be Trashed'], [], $organization);
@@ -984,6 +1011,30 @@ test('cannot force delete archived location still referenced by invoices', funct
 
     expect(Location::withTrashed()->find($secondLocation->id))->not->toBeNull();
 });
+
+test('cannot force delete an archived location a recurring invoice still uses', function (string $column) {
+    $organization = createOrganizationWithLocation();
+    $customer = createCustomerWithLocation([], [], $organization);
+    $secondLocation = createLocation(Customer::class, $customer->id, ['name' => 'Branch']);
+    RecurringInvoice::factory()->create([
+        'organization_id' => $organization->id,
+        'customer_id' => $customer->id,
+        $column => $secondLocation->id,
+    ]);
+    $secondLocation->delete();
+
+    $this->actingAs($organization->owner);
+
+    $this->from(route('customers.show', $customer))
+        ->delete(route('customers.locations.force-destroy', [$customer, $secondLocation]))
+        ->assertRedirect(route('customers.show', $customer))
+        ->assertSessionHas('error', __('forms.validation.cannot_delete_location_with_recurring_invoices'));
+
+    expect(Location::withTrashed()->find($secondLocation->id))->not->toBeNull();
+})->with([
+    'billing address' => ['customer_location_id'],
+    'shipping address' => ['customer_shipping_location_id'],
+]);
 
 test('invoice resolves customer location even after location is archived', function () {
     $organization = createOrganizationWithLocation();
